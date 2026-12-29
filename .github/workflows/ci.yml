@@ -82,11 +82,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           ZIP_FILE="dist-release/bilimask-${TAG}.zip"
           test -f "$ZIP_FILE"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ZIP_FILE" --clobber
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_FILE" --repo "$REPO" --clobber
           else
-            gh release create "$TAG" "$ZIP_FILE" --title "BiliMask ${TAG}" --generate-notes
+            gh release create "$TAG" "$ZIP_FILE" --repo "$REPO" --title "BiliMask ${TAG}" --generate-notes
           fi
