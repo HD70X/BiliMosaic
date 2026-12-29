@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "BiliMask — B站低质视频与模板封面打码器",
   "short_name": "BiliMask",
-  "version": "1.7.0",
-  "description": "纯本地离线多维识别 B 站首页推荐与搜索结果中的模板化设问/断言封面标题（联合弹性强调色、时长与互动密度，区分争议直陈并豁免平台官方广告）。",
+  "version": "1.7.1",
+  "description": "根据内容偏好，在 B 站首页推荐和搜索结果中可逆折叠模板化设问、盘点等内容。三档可选，本地识别封面排版与标题，始终豁免平台官方广告。",
   "icons": {
     "16": "vendor/icons/icon-16.png",
     "32": "vendor/icons/icon-32.png",
@@ -43,6 +43,7 @@
       ],
       "js": [
         "src/core/cover_url.js",
+        "src/core/filter_levels.js",
         "src/content/selectors.js",
         "src/content/content.js"
       ],

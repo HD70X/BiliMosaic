@@ -7,7 +7,7 @@
   const S = window.BiliCoverSelectors;
   if (!S) return;
 
-  let settings = { enabled: true, debugBadge: false };
+  let settings = { enabled: true, debugBadge: false, filterLevel: getBiliMaskLevel().key };
   let exemptUids = {};
   let exemptBvids = {};
 
@@ -84,6 +84,7 @@
   function sameCard(a, b) {
     return a && b && a.bvid === b.bvid && a.coverUrl === b.coverUrl &&
       a.titleText === b.titleText && a.durationSec === b.durationSec &&
+      a.viewCount === b.viewCount && a.danmakuCount === b.danmakuCount &&
       a.coverWrapEl === b.coverWrapEl && a.titleEl === b.titleEl;
   }
 
@@ -101,40 +102,7 @@
   }
 
   function buildCriteriaTagsHtml(fl = {}) {
-    const hasWhite = Boolean(fl.hasWhiteText);
-    const hasYellow = Boolean(fl.hasYellowText);
-    const hasRed = Boolean(fl.hasRedText);
-    const hasStroke = Boolean(fl.hasBlackStroke || fl.hasRedStroke);
-    const strokeLabel =
-      fl.hasRedStroke && fl.hasBlackStroke
-        ? '双描边'
-        : fl.hasRedStroke
-        ? '红边'
-        : fl.hasBlackStroke
-        ? '黑边'
-        : '描边';
-    const hasQuestion = Boolean(fl.hasQuestionIntent ?? fl.endsWithQuestion);
-    const hookLabel = !hasQuestion
-      ? fl.hookType === 'controversy_topic'
-        ? '争议点'
-        : '句式'
-      : fl.hookType === 'pseudo_science'
-      ? '科普体'
-      : fl.questionSource === 'title'
-      ? '标题问'
-      : fl.questionSource === 'combined'
-      ? '组合问'
-      : '封面问';
-
-    const defs = [
-      { label: '白字', active: hasWhite, kind: 'white' },
-      { label: '黄字', active: hasYellow, kind: 'yellow' },
-      { label: '红字', active: hasRed, kind: 'red' },
-      { label: strokeLabel, active: hasStroke, kind: 'stroke' },
-      { label: hookLabel, active: hasQuestion, kind: 'hook' },
-    ];
-
-    return defs
+    return getBiliMaskCriteria(fl)
       .map(
         (d) =>
           `<span class="blibli-cf-chip ${
@@ -168,7 +136,10 @@
     const state = currentState(cardEl);
     if (!state) return;
     const { info, result, status } = state;
-    const shouldMask = settings.enabled && Boolean(result?.matched) && !isCardExempt(info);
+    // 在绘制时读取当前档位，切档和在途回复都复用同一份分数，无需重新下载或 OCR。
+    const level = getBiliMaskLevel(settings.filterLevel);
+    const matched = result?.flags?.score >= level.threshold;
+    const shouldMask = settings.enabled && matched && !isCardExempt(info);
 
     info.coverWrapEl.classList.add('blibli-cf-cover-host');
     info.titleEl.classList.add('blibli-cf-title-target');
@@ -214,12 +185,13 @@
           ? `缓存`
           : `${Math.round(result.metrics?.totalMs || 0)}ms`;
         const bd = fl.scoreBreakdown || {};
-        badgeEl.classList.toggle('blibli-cf-debug-badge--hit', Boolean(result.matched));
+        badgeEl.classList.toggle('blibli-cf-debug-badge--hit', matched);
         badgeEl.title = [
           `BV号: ${info.bvid}`,
           result.fromCache ? '复用识别缓存' : formatTransfer(result.timing),
-          `判定: ${shouldMask ? '已屏蔽' : result.matched ? '规则命中，已放行' : '放行'} (${result.stage}${fl.styleVariant ? ` · ${fl.styleVariant}` : ''})`,
-          `多层评分: ${fl.score ?? 0}/100 (句式=${bd.hook ?? 0} | 视觉=${bd.visual ?? 0}[${fl.visualTier || 'none'}] | 复读/短句=${(bd.echo ?? 0) + (bd.brevity ?? 0)} | 时长=${bd.duration ?? 0} | 互动=${bd.engagement ?? 0} | 反向抵消=${bd.relief ?? 0})`,
+          `判定: ${shouldMask ? '已屏蔽' : matched ? '规则命中，已放行' : '放行'} (${result.stage}${fl.styleVariant ? ` · ${fl.styleVariant}` : ''})`,
+          `${level.label}档 · 得分 ${fl.score} · 门槛 ${level.threshold}${fl.showcase ? ' · 游戏演示保护' : !bd.hook ? ' · 缺少目标句式' : ''}`,
+          `特征: 句式=${bd.hook} | 排版=${bd.layout} | 配色=${bd.palette} | 复述=${bd.echo} | 问答截图=${bd.panel} | 短句=${bd.brevity} | 时长=${bd.duration} | 互动=${bd.engagement} | 抵消=${bd.relief}`,
           `卡片数据: 时长=${info.durationSec != null ? `${info.durationSec}s` : '未知'} | 播放=${info.viewCount ?? '未知'} | 弹幕=${info.danmakuCount ?? '未知'}`,
           `字色与描边: 白字(${fl.hasWhiteText ? '激活' : '未激活'}) | 黄/橘(${fl.hasYellowText ? '激活' : '未激活'}) | 红/橘红(${fl.hasRedText ? '激活' : '未激活'}) | 黑边(${fl.hasBlackStroke ? '激活' : '未激活'}) | 红边(${fl.hasRedStroke ? '激活' : '未激活'})`,
           `句式判定: ${hasQuestion ? '激活' : fl.hookType === 'controversy_topic' ? '争议点直陈(放行)' : '未激活'} (来源: ${qSourceText}${fl.questionReason ? ` · ${fl.questionReason}: ${fl.questionTrigger || ''}` : ''})`,
@@ -238,7 +210,7 @@
             ocrDisplay
               ? `OCR: ${escapeHtml(ocrDisplay)}`
               : result.stage === 'prefilter_skipped'
-              ? '(配色预筛放行)'
+              ? '(图像预筛放行)'
               : '(未检出封面文字)'
           }</div>
         `;
@@ -430,6 +402,7 @@
             durationSec: info.durationSec,
             viewCount: info.viewCount,
             danmakuCount: info.danmakuCount,
+            filterLevel: settings.filterLevel,
             forceOcr,
             generation,
             retry,
@@ -595,6 +568,7 @@
       return;
     }
     if (previous.enabled !== settings.enabled || previous.debugBadge !== settings.debugBadge ||
+        previous.filterLevel !== settings.filterLevel ||
         changes.exemptUids || changes.exemptBvids) refreshAllTrackedCards();
   });
 

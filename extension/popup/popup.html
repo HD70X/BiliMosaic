@@ -9,7 +9,7 @@
     <header class="header">
       <div class="brand">
         <img class="brand-icon" src="../vendor/icons/icon-32.png" alt="BiliMask" width="24" height="24" />
-        <h1>BiliMask <span class="badge-v">V1.7.0</span></h1>
+        <h1>BiliMask <span class="badge-v">V1.7.1</span></h1>
       </div>
 
       <div class="theme-switcher" id="theme-switcher" role="radiogroup" aria-label="界面配色主题">
@@ -43,13 +43,25 @@
           <span class="status-pill" id="status-pill">已启用</span>
           <button type="button" class="help-trigger" aria-label="查看自动屏蔽说明">?</button>
           <div class="help-popover" role="tooltip">
-            在 B 站首页推荐与搜索结果页，通过本地 OCR 与四层多维推理（设问钩子 vs 争议直陈、弹性强调色/纯白大字贴片、时长与弹幕互动密度）自动对模板化低质内容打码遮罩（硬性豁免平台官方广告）。
+            仅在 B 站首页和搜索结果页生效。根据标题和封面文字在本机判断内容风格，随时可以展开。所有档位都放行官方广告和白名单。
           </div>
         </div>
         <label class="switch">
           <input type="checkbox" id="toggle-enabled" />
           <span class="switch-slider"></span>
         </label>
+      </div>
+
+      <div class="filter-setting">
+        <div class="setting-row">
+          <span class="setting-title" id="level-label">屏蔽档位</span>
+          <div class="level-picker" id="level-picker" role="radiogroup" aria-labelledby="level-label" aria-describedby="level-hint">
+            <label><input type="radio" name="level" value="light" /><span>轻度</span></label>
+            <label><input type="radio" name="level" value="medium" checked /><span>中等</span></label>
+            <label><input type="radio" name="level" value="full" /><span>全量</span></label>
+          </div>
+        </div>
+        <p id="level-hint" aria-live="polite"></p>
       </div>
 
       <div class="divider"></div>
@@ -59,7 +71,7 @@
           <h2>屏蔽统计</h2>
           <button type="button" class="help-trigger" aria-label="查看屏蔽统计说明">?</button>
           <div class="help-popover" role="tooltip">
-            同一视频的同一封面在缓存有效期内只计一次。实际添加遮罩才计入屏蔽数，白名单及暂停时放行的内容不计入。
+            跨档位累计统计。同一视频的同一封面在缓存有效期内只计一次。实际添加遮罩才计入屏蔽数，切换档位不会清零。
           </div>
         </div>
 
@@ -168,7 +180,7 @@
             <h2>最近识别记录</h2>
             <button type="button" class="help-trigger" aria-label="查看屏蔽标准标签说明">?</button>
             <div class="help-popover" role="tooltip">
-              每项屏蔽标准以独立标签展示：彩色高亮代表该项特征已激活，暗灰底代表未激活（规则命中后仍会检查主开关和白名单）。
+              彩色标签代表检测到的特征。分数达到当前档位门槛且句式符合时会显示规则命中。实际屏蔽还会检查总开关和白名单。
             </div>
           </div>
         </div>

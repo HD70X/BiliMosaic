@@ -11,7 +11,7 @@ import vm from 'node:vm';
 import { setTimeout as delay } from 'node:timers/promises';
 import '../extension/src/core/cover_url.js';
 import {
-  checkCombinedCoverTitleQuestion, checkTitleQuestionIntent, evaluateCover,
+  analyzeCoverRgba, checkCombinedCoverTitleQuestion, checkTitleQuestionIntent, evaluateCover,
 } from '../extension/src/core/cover_analyzer.js';
 import {
   buildColorClassMap, PIXEL_OTHER, PIXEL_RED, PIXEL_YELLOW,
@@ -45,9 +45,10 @@ function recognized() {
   return {
     ok: true,
     features: {
-      stage: 'ocr_verified', ocrText: '为什么测试', metrics: { totalMs: 1 },
-      lines: [{ text: '为什么测试', rect: { height: 32 } }],
+      stage: 'ocr_verified', ocrText: '为什么测试这么难', metrics: { totalMs: 1 },
+      lines: [{ text: '为什么测试这么难', rect: { height: 32 } }],
       style: {
+        layoutScore: 24, paletteScore: 14,
         styleMatched: true,
         styleVariant: 'white_yellow_black',
         boxSummaries: [{ text: '为什么测试', whiteStrokeRatio: 0.8 }],
@@ -94,6 +95,7 @@ async function worker(t, run = recognized, session = {}) {
   const storage = {
     coverAnalysisCacheV1_6: [['old', {}]],
     coverAnalysisCacheV1_6_1: [['old161', {}]],
+    coverAnalysisCacheV1_7_0: [['old170', {}]],
     exemptUids: { 777: { name: 'test' } },
   };
   const requests = [];
@@ -136,7 +138,7 @@ async function worker(t, run = recognized, session = {}) {
     generation: result.generation, cacheKey: result.cacheKey, masked,
   });
   const reset = (keepStats = false) => message('CLEAR_CACHE', { keepStats });
-  const summary = () => message('GET_CACHE_SUMMARY');
+  const summary = filterLevel => message('GET_CACHE_SUMMARY', { filterLevel });
   const state = () => ({ offscreenOpen, closeCalls });
   t.after(() => reset());
   return { analyze, cancel, idle, requests, report, reset, state, storage, summary };
@@ -188,6 +190,8 @@ test('升级清旧缓存、保留豁免。改标题复用 OCR，换图重新识�
   assert.equal((await analyze()).result.matched, true);
   assert.equal(storage.coverAnalysisCacheV1_6, undefined);
   assert.equal(storage.coverAnalysisCacheV1_6_1, undefined);
+  assert.equal(storage.coverAnalysisCacheV1_7_0, undefined);
+  assert.equal(storage.settings.filterLevel, 'medium');
   assert.equal(storage.exemptUids[777].name, 'test');
   const renamed = await analyze({ titleText: '深度解读测试' });
   assert.equal(renamed.result.fromCache, true);
@@ -199,6 +203,28 @@ test('升级清旧缓存、保留豁免。改标题复用 OCR，换图重新识�
   assert.equal(requests.length, 1);
   assert.equal((await analyze({ coverUrl: image + '.new' })).result.fromCache, false);
   assert.equal(requests.length, 2);
+});
+
+test('旧设置补齐档位，切档复用 OCR，历史计数不随当前门槛反复增加', async t => {
+  const { analyze, storage, requests, summary, report } = await worker(t);
+  storage.settings = { theme: 'dark', enabled: false, debugBadge: true, filterLevel: 'invalid' };
+  const first = await analyze({ filterLevel: 'light' });
+  assert.deepEqual(storage.settings, {
+    theme: 'dark', enabled: false, debugBadge: true, filterLevel: 'medium',
+  });
+  assert.equal(first.result.matched, false);
+  await report(first, false);
+  const next = await analyze({ filterLevel: 'medium' });
+  assert.equal(next.result.matched, true);
+  assert.equal(next.result.fromCache, true);
+  assert.equal(next.result.flags.score, first.result.flags.score);
+  await report(next, true);
+  await report(first, false);
+  await report(next, true);
+  assert.equal((await summary('light')).recent[0].matched, false);
+  assert.equal((await summary('full')).recent[0].matched, true);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(storage.stats, { ...zero, scanned: 1, matched: 1, ocrEvaluated: 1 });
 });
 
 test('同图并发合并推理，标题分别判定。页面未确认的结果不计入屏蔽', async t => {
@@ -253,7 +279,7 @@ test('清除前的异步回复和页面确认不能在重置后重新写回', as
   assert.equal((await report(old, true)).ok, false);
   assert.equal((await summary()).cacheSize, 0);
   assert.deepEqual(storage.stats, zero);
-  assert.deepEqual(storage.coverAnalysisCacheV1_7_0, []);
+  assert.deepEqual(storage.coverAnalysisCacheV1_7_1, []);
 });
 
 test('视口外取消仅移除无其他订阅者的排队任务，多卡片共享请求不受影响', async t => {
@@ -304,7 +330,7 @@ test('空闲信号在无任务时关闭离屏文档，后续新图自动重建�
   await report(done, true);
   await delay(1600);
   // 持久化缓存中不再携带未消费的 boxSummaries，但改标题重判依然准确
-  assert.doesNotMatch(JSON.stringify(storage.coverAnalysisCacheV1_7_0), /boxSummaries/);
+  assert.doesNotMatch(JSON.stringify(storage.coverAnalysisCacheV1_7_1), /boxSummaries/);
   assert.equal((await analyze({ coverUrl: image + '.busy', titleText: '深度解读测试' })).result.matched, false);
 
   // 空闲后关闭离屏文档，下次新封面请求自动重新创建
@@ -422,6 +448,7 @@ test('V1.7 四层推理：捕获单白字短视频营销设问，同时放行橘
     style: {
       styleMatched: false,
       visualTier: 'solo_white_emphasis',
+      layoutScore: 24, paletteScore: 6,
       styleScore: 30,
       hasSoloWhiteEmphasis: true,
       styleVariant: 'solo_white_emphasis',
@@ -464,7 +491,7 @@ test('V1.7 四层推理：捕获单白字短视频营销设问，同时放行橘
     style: {
       styleMatched: true,
       visualTier: 'strong_dual',
-      styleScore: 50,
+      layoutScore: 28, paletteScore: 14, styleScore: 42,
       styleVariant: 'white_yellow_black',
       hasWhiteText: true,
       hasYellowText: true,
@@ -489,6 +516,151 @@ test('V1.7 四层推理：捕获单白字短视频营销设问，同时放行橘
     danmakuCount: 416,
   });
   assert.equal(carrierPolarVariant.matched, false);
+});
+
+function headline(text, layoutScore = 28, paletteScore = 14) {
+  return {
+    stage: 'ocr_verified', ocrText: text,
+    lines: [{ text, confidence: 0.97, rect: { height: 32 } }],
+    style: { layoutScore, paletteScore },
+  };
+}
+
+test('三档命中逐级包含，未知设置回退中等，单凭疑问词或配色在全量也不折叠', () => {
+  const levels = ['light', 'medium', 'full'];
+  const cases = [
+    [headline('今日记录'), '今日记录', [false, false, false]],
+    [headline('普通风景', 0, 14), '为什么山这么高？', [false, false, false]],
+    [headline('图解海洋生态'), '海洋深处的鱼类是怎样适应环境的呢？', [false, false, true]],
+    [headline('为什么山谷这么深？'), '地质调查', [false, true, true]],
+    [headline('为什么这里的山谷这么深？'), '为什么这里的山谷这么深？', [true, true, true]],
+  ];
+  for (const [features, titleText, expected] of cases) {
+    const results = levels.map(filterLevel => evaluateCover(features, { titleText, filterLevel }));
+    assert.deepEqual(results.map(r => r.matched), expected, titleText);
+    assert.equal(new Set(results.map(r => r.flags.score)).size, 1);
+    for (const filterLevel of [null, 'unknown', 'constructor', ['full']]) {
+      assert.equal(evaluateCover(features, { titleText, filterLevel }).matched, expected[1]);
+    }
+  }
+  assert.equal(checkTitleQuestionIntent('雨林里生活着哪些动物❓').hasQuestionIntent, true);
+  assert.equal(checkTitleQuestionIntent('我能挑战多少个回合❓').hasQuestionIntent, false);
+});
+
+test('官方标识在提取封面和评估档位之前豁免，标题中的同名词不算标识', async () => {
+  const sandbox = { window: {} };
+  const url = new URL('../extension/src/content/selectors.js', import.meta.url);
+  vm.runInNewContext(await readFile(url, 'utf8'), sandbox);
+  const { extractCardInfo, isOfficialAdCard } = sandbox.window.BiliCoverSelectors;
+  for (const textContent of ['广告', '商业合作', '创作推广']) {
+    const badge = { children: [], closest: () => null, textContent };
+    const card = {
+      classList: { contains: () => false }, hasAttribute: () => false, getAttribute: () => '',
+      querySelector: () => null, querySelectorAll: () => [badge],
+    };
+    assert.equal(extractCardInfo(card).isOfficialAd, true);
+    card.querySelector = sel => sel === '.bili-video-card__info--tit'
+      ? { contains: node => node === badge } : null;
+    assert.equal(isOfficialAdCard(card), false);
+  }
+});
+
+test('游戏模组资源、实战感叹与普通设问分离，游戏相关词本身不豁免', () => {
+  for (const [titleText, cover] of [
+    ['【太空战士3MOD】为什么要发射火箭!!!（替换音效）', '为什么要发射火箭？'],
+    ['新版本长弓更强了，什么叫击退的同时还能顺带清怪？', '近战也能轻松获胜'],
+  ]) {
+    const r = evaluateCover(headline(cover), {
+      titleText, filterLevel: 'full', durationSec: 40, viewCount: 20000, danmakuCount: 0,
+    });
+    assert.equal(r.flags.showcase, true);
+    assert.equal(r.matched, false);
+  }
+  const title = '为什么游戏模组总是这么受欢迎？';
+  assert.equal(evaluateCover(headline(title), title).matched, true);
+});
+
+test('问答截图按实际问句复述加权，互不相干的两个问题和只概括主题的封面不加分', () => {
+  const title = '古代航运究竟是依靠风帆，还是依靠人力？';
+  const panel = headline('古代航运究竟是依靠风帆 还是依靠人力？ 2,310 个回答', 18, 0);
+  const r = evaluateCover(panel, title);
+  assert.ok(r.flags.scoreBreakdown.panel > 0);
+  assert.ok(r.flags.scoreBreakdown.echo > 0);
+  assert.equal(r.flags.scoreBreakdown.palette, 0);
+  assert.equal(r.matched, true);
+  for (const cover of ['古代航运与人力风帆', '为什么气候变暖？ 123 个回答']) {
+    const unrelated = evaluateCover(headline(cover), title);
+    assert.equal(unrelated.flags.scoreBreakdown.echo, 0);
+    assert.equal(unrelated.flags.scoreBreakdown.panel, 0);
+    assert.equal(unrelated.matched, false);
+  }
+});
+
+test('长时长无互动数据时不减分，活跃讨论仅弱降权，预告后文不视为给出结论', () => {
+  const features = headline('为何总是这么奇特？');
+  const ctx = { titleText: '为什么深海生物总是这么特别？一次看懂深海生物的生存方式', durationSec: 1200 };
+  const missing = evaluateCover(features, ctx);
+  assert.equal(missing.flags.scoreBreakdown.duration, 0);
+  assert.equal(missing.flags.scoreBreakdown.engagement, 0);
+  const popular = evaluateCover(features, { ...ctx, viewCount: 200000, danmakuCount: 1300 });
+  assert.equal(popular.flags.scoreBreakdown.relief, 0);
+  assert.equal(missing.flags.score - popular.flags.score, 8);
+  assert.equal(popular.matched, true);
+  const thesis = evaluateCover(features, '为什么深海生物这样生长？水压改变了它们的骨骼结构');
+  assert.ok(thesis.flags.scoreBreakdown.relief < 0);
+});
+
+test('蓝绿高对比多行字可通过预筛并按版式计分，空白和单条边缘跳过 OCR', async () => {
+  const width = 180, height = 110;
+  const image = { width, height, data: new Uint8Array(width * height * 4) };
+  const draw = patterned => {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const band = (y >= 10 && y < 34) || (y >= 44 && y < 68);
+        const foreground = patterned ? band && x >= 12 && x < 156 && x % 8 < 4 : x >= 90;
+        image.data.set(foreground ? [25, 236, 150, 255] : [57, 79, 180, 255], (y * width + x) * 4);
+      }
+    }
+  };
+  assert.equal(preFilterCoverStyle(image).passed, false);
+  draw(false);
+  assert.equal(preFilterCoverStyle(image).passed, false);
+  draw(true);
+  const lines = ['为什么这里的海水', '总是这么蓝？'].map((text, i) => ({
+    text, confidence: 0.95,
+    rect: { x0: 12, x1: 156, y0: 10 + i * 34, y1: 34 + i * 34, width: 144, height: 24 },
+  }));
+  const titleText = lines.map(l => l.text).join('');
+  const engine = { recognize: async () => ({ lines, fullText: titleText, totalMs: 1 }) };
+  const r = await analyzeCoverRgba(image, engine, { titleText });
+  assert.equal(r.stage, 'ocr_verified');
+  assert.equal(r.flags.scoreBreakdown.palette, 0);
+  assert.ok(r.flags.scoreBreakdown.layout > 0);
+  assert.equal(r.matched, true);
+  const { classMap } = preFilterCoverStyle(image);
+  for (const text of ['0', '计时器']) {
+    const noise = [{ ...lines[0], text, confidence: text === '0' ? 0.99 : 0.49 }];
+    assert.equal(verifyBoxesTypographyStyle(classMap, width, height, noise).styleScore, 0);
+  }
+});
+
+test('黑边白字后面的橙色背景不计为第二种字色', () => {
+  const width = 180, height = 110;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const stroke = y >= 18 && y < 44 && x >= 18 && x < 162 && x % 12 < 10;
+      const fill = stroke && y >= 20 && y < 42 && x % 12 >= 2 && x % 12 < 8;
+      const rgb = fill ? [255, 255, 255] : stroke ? [0, 0, 0] : [255, 140, 0];
+      data.set(rgb, (y * width + x) * 4);
+    }
+  }
+  const { classMap } = preFilterCoverStyle({ width, height, data });
+  const line = { text: '一行白字', rect: { x0: 18, y0: 18, x1: 162, y1: 44, width: 144, height: 26 } };
+  const style = verifyBoxesTypographyStyle(classMap, width, height, [line]);
+  assert.equal(style.hasWhiteText, true);
+  assert.equal(style.hasYellowText, false);
+  assert.equal(style.visualTier, 'solo_white_emphasis');
 });
 
 test('打包脚本强制执行白名单与随包许可校验，混入额外文件时拒绝构建', async () => {

@@ -27,6 +27,7 @@ PACKAGE_FILES: tuple[str, ...] = (
     "src/content/content.js",
     "src/core/ppocr_engine.js",
     "src/core/cover_url.js",
+    "src/core/filter_levels.js",
     "src/core/cover_download.js",
     "src/core/cover_queue.js",
     "src/core/cover_color_stroke.js",

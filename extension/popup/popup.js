@@ -1,3 +1,5 @@
+import '../src/core/filter_levels.js';
+
 const THEME_CACHE_KEY = 'bilimask_theme_pref';
 const systemDarkMql = window.matchMedia('(prefers-color-scheme: dark)');
 let currentThemeMode = localStorage.getItem(THEME_CACHE_KEY) || 'system';
@@ -31,6 +33,8 @@ systemDarkMql.addEventListener('change', () => {
 });
 
 const themeSwitcher = document.getElementById('theme-switcher');
+const levelPicker = document.getElementById('level-picker');
+const levelHint = document.getElementById('level-hint');
 const toggleEnabled = document.getElementById('toggle-enabled');
 const toggleDebug = document.getElementById('toggle-debug');
 const statusPill = document.getElementById('status-pill');
@@ -96,40 +100,7 @@ function formatRate(matched, scanned) {
 }
 
 function buildCriteriaTagsHtml(fl = {}) {
-  const hasWhite = Boolean(fl.hasWhiteText);
-  const hasYellow = Boolean(fl.hasYellowText);
-  const hasRed = Boolean(fl.hasRedText);
-  const hasStroke = Boolean(fl.hasBlackStroke || fl.hasRedStroke);
-  const strokeLabel =
-    fl.hasRedStroke && fl.hasBlackStroke
-      ? '双描边'
-      : fl.hasRedStroke
-      ? '红边'
-      : fl.hasBlackStroke
-      ? '黑边'
-      : '描边';
-  const hasQuestion = Boolean(fl.hasQuestionIntent ?? fl.endsWithQuestion);
-  const hookLabel = !hasQuestion
-    ? fl.hookType === 'controversy_topic'
-      ? '争议点'
-      : '句式'
-    : fl.hookType === 'pseudo_science'
-    ? '科普体'
-    : fl.questionSource === 'title'
-    ? '标题问'
-    : fl.questionSource === 'combined'
-    ? '组合问'
-    : '封面问';
-
-  const defs = [
-    { label: '白字', active: hasWhite, kind: 'white' },
-    { label: '黄字', active: hasYellow, kind: 'yellow' },
-    { label: '红字', active: hasRed, kind: 'red' },
-    { label: strokeLabel, active: hasStroke, kind: 'stroke' },
-    { label: hookLabel, active: hasQuestion, kind: 'hook' },
-  ];
-
-  return defs
+  return getBiliMaskCriteria(fl)
     .map(
       (d) =>
         `<span class="criteria-tag ${
@@ -139,7 +110,9 @@ function buildCriteriaTagsHtml(fl = {}) {
     .join('');
 }
 
+let refreshId = 0;
 async function refreshPopup() {
+  const id = ++refreshId;
   const {
     settings = { enabled: true, debugBadge: false, theme: 'system' },
     stats = { scanned: 0, prefilterSkipped: 0, ocrEvaluated: 0, matched: 0 },
@@ -147,9 +120,14 @@ async function refreshPopup() {
     exemptBvids = {},
   } = await chrome.storage.local.get(['settings', 'stats', 'exemptUids', 'exemptBvids']);
 
+  if (id !== refreshId) return;
   applyThemeMode(settings.theme || 'system');
 
-  const isEnabled = Boolean(settings.enabled);
+  const level = getBiliMaskLevel(settings.filterLevel);
+  levelPicker.querySelector('input[value="' + level.key + '"]').checked = true;
+  if (levelHint.textContent !== level.hint) levelHint.textContent = level.hint;
+
+  const isEnabled = settings.enabled !== false;
   const isDebugOn = Boolean(settings.debugBadge);
   toggleEnabled.checked = isEnabled;
   toggleDebug.checked = isDebugOn;
@@ -179,8 +157,9 @@ async function refreshPopup() {
     const summary = await chrome.runtime.sendMessage({
       target: 'background',
       type: 'GET_CACHE_SUMMARY',
+      payload: { filterLevel: level.key },
     });
-    if (summary?.ok) {
+    if (id === refreshId && summary?.ok) {
       cacheCountLabel.textContent = `缓存 ${summary.cacheSize} 条`;
       renderTransferReport(summary.lastIssue);
       renderRecentList(summary.recent || []);
@@ -219,7 +198,7 @@ function renderRecentList(items) {
       const ocr = hasOcrText
         ? item.ocrText
         : item.stage === 'prefilter_skipped'
-        ? '配色预筛快速放行'
+        ? '图像预筛快速放行'
         : '未检出封面文字';
       return `
         <li class="recent-item ${item.matched ? 'recent-item--hit' : ''}">
@@ -228,7 +207,7 @@ function renderRecentList(items) {
               <span class="recent-bvid">${escapeHtml(item.key)}</span>
               ${item.matched ? '<span class="hit-pill">规则命中</span>' : ''}
             </span>
-            <span>${Math.round(item.totalMs || 0)}ms</span>
+            <span>${Number(fl.score || 0)} 分 · ${Math.round(item.totalMs || 0)}ms</span>
           </div>
           <div class="criteria-tags">
             ${buildCriteriaTagsHtml(fl)}
@@ -281,30 +260,31 @@ function renderExemptList(exemptUids, exemptBvids) {
     .join('');
 }
 
-themeSwitcher.addEventListener('click', async (e) => {
+// 保留其他设置。连续操作时按顺序合并，避免过期读值覆盖刚选的档位。
+let settingsWrite = Promise.resolve();
+function updateSettings(patch) {
+  settingsWrite = settingsWrite.then(async () => {
+    const { settings = {} } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...settings, ...patch } });
+  }).catch(refreshPopup);
+}
+
+themeSwitcher.addEventListener('click', (e) => {
   const btn = e.target.closest('.theme-btn[data-theme-mode]');
   if (!btn) return;
-  const nextTheme = btn.dataset.themeMode;
-  applyThemeMode(nextTheme);
-  const { settings = {} } = await chrome.storage.local.get(['settings']);
-  await chrome.storage.local.set({
-    settings: { ...settings, theme: nextTheme },
-  });
+  const theme = btn.dataset.themeMode;
+  applyThemeMode(theme);
+  updateSettings({ theme });
 });
 
-toggleEnabled.addEventListener('change', async () => {
-  const { settings = {} } = await chrome.storage.local.get(['settings']);
-  await chrome.storage.local.set({
-    settings: { ...settings, enabled: toggleEnabled.checked },
-  });
+levelPicker.addEventListener('change', (e) => {
+  const level = getBiliMaskLevel(e.target.value);
+  levelHint.textContent = level.hint;
+  updateSettings({ filterLevel: level.key });
 });
 
-toggleDebug.addEventListener('change', async () => {
-  const { settings = {} } = await chrome.storage.local.get(['settings']);
-  await chrome.storage.local.set({
-    settings: { ...settings, debugBadge: toggleDebug.checked },
-  });
-});
+toggleEnabled.addEventListener('change', () => updateSettings({ enabled: toggleEnabled.checked }));
+toggleDebug.addEventListener('change', () => updateSettings({ debugBadge: toggleDebug.checked }));
 
 btnResetTrigger.addEventListener('click', () => {
   setResetConfirmOpen(true);

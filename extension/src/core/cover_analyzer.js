@@ -1,19 +1,16 @@
 /**
- * 封面 + 视频标题 + 时长/互动密度 四层综合离线识别引擎 (V1.7)
- * - Layer 0：官方广告前置豁免、本地白名单与非营销体裁护栏（时评、深度解读/评测、第一人称实操/挑战、辟谣鉴定）
- * - Layer 1：全特征文字候选 OCR 提取 + 语义意图三级分层（强营销空壳设问 / 标准疑问句 / 争议点直陈与具体命题抛出）
- * - Layer 2：多维正向证据聚合（设问主轴 + 弹性视觉权重 [强双色 / 单色暖调大字 / 单色纯白强调大字] + 短视频时长加权 + 双端同句复读 + 低弹幕快餐比）
- * - Layer 3：争议直陈与深度内容反向甄别（完整事实前置推演、问后直接亮明观点、长视频与高弹幕社区讨论、专有作品标的抵消）
+ * 仅从列表卡片提取内容风格线索。广告与白名单由内容脚本优先处理。
+ * 图片特征只计算一次，评分与档位分离，分数不表示内容质量或 AI 生成概率。
  */
 
 import { preFilterCoverStyle, verifyBoxesTypographyStyle } from './cover_color_stroke.js';
+import './filter_levels.js';
 
-export const MASK_SCORE_THRESHOLD = 100;
+export const MASK_SCORE_THRESHOLD = getBiliMaskLevel().threshold;
 
 const STRIP_PUNCT_AND_SPACE_RE = /[\s\p{P}\p{S}]+/gu;
-const QUESTION_MARK_RE = /[?？]/;
+const QUESTION_MARK_RE = /[?？❓❔]/;
 const VALID_CONTENT_CHAR_RE = /[\u4e00-\u9fff]|[A-Za-z0-9]{2,}/;
-const CJK_CHARS_RE = /[\u4e00-\u9fff]/g;
 const NAMED_WORK_BOOKMARK_RE = /《[^》]{1,24}》/;
 
 // 1. 直白因果/反诘核心疑问词（忽略标点符号，封面与视频标题通用）
@@ -42,7 +39,7 @@ const TITLE_FALLBACK_RHETORICAL_RE =
 // 4.5 全卡级与标题级防误伤护栏
 // 护栏 A（全卡级）：排除时评观点体、长视频深度评测/拉片解读体、第一人称实操分享/自我挑战实况（兼容句首 Emoji 与短栏目框混排，不剥离普通正文或数字）及辟谣鉴定栏目
 const GLOBAL_NON_WASH_EXCLUSION_RE =
-  /(?:如何|怎么|怎样)看待|(?:全面|深度|逐帧|拉片|硬核|全方面|详细)(?:解读|解析|剖析|复盘|拆解|对比评测|评测)|我是(?:如何|怎么)|我(?:如何|怎么)(?:用|做|手搓|实现|完成)|(?:^|[】\]\s，,！!。：:]|^[\p{Extended_Pictographic}\uFE0F\s]*(?:(?:【[^】]{1,16}】|\[[^\]]{1,16}\])[\p{Extended_Pictographic}\uFE0F\s]*)*)我(?:能|能够|能否|可以|还能|真的能).{1,28}(?:吗|么|[?？])|^[\p{Extended_Pictographic}\uFE0F\s]*(?:(?:【[^】]{1,16}】|\[[^\]]{1,16}\])\s*)*我(?!们)[^?？!！，,。]{1,12}(?:怎么这么|咋这么)|鉴定网络.{0,8}(?:热门|视频|言论|传言|谣言|科普|军事|生物|医学|科学)|网络热门.{0,6}鉴定/u;
+  /(?:如何|怎么|怎样)看待|(?:全面|深度|逐帧|拉片|硬核|全方面|详细)(?:解读|解析|剖析|复盘|拆解|对比评测|评测)|我是(?:如何|怎么)|我(?:如何|怎么)(?:用|做|手搓|实现|完成)|(?:^|[】\]\s，,！!。：:]|^[\p{Extended_Pictographic}\uFE0F\s]*(?:(?:【[^】]{1,16}】|\[[^\]]{1,16}\])[\p{Extended_Pictographic}\uFE0F\s]*)*)我(?:能|能够|能否|可以|还能|真的能).{1,28}(?:吗|么|[?？❓❔])|^[\p{Extended_Pictographic}\uFE0F\s]*(?:(?:【[^】]{1,16}】|\[[^\]]{1,16}\])\s*)*我(?!们)[^?？❓❔!！，,。]{1,12}(?:怎么这么|咋这么)|鉴定网络.{0,8}(?:热门|视频|言论|传言|谣言|科普|军事|生物|医学|科学)|网络热门.{0,6}鉴定/u;
 // 护栏 B：排除表否定感叹的“谁”字反诘习语（如“输给越南还能输谁？”“谁敢说…”）
 const TITLE_RHETORICAL_WHO_EXCLUSION_RE =
   /还能.{0,4}谁|舍我其谁|谁(?:不知道|懂啊|能想到|曾想|敢信|敢说|说)/;
@@ -51,7 +48,16 @@ const TITLE_PERSONAL_REBUTTAL_AFTER_Q_RE =
   /^[，,\s]*(?:可是|但是|但|其实|不过)?我(?:觉得|认为|却|个人)/;
 // 问号后悬念尾巴排除（防止把“只因旁边霸气的标语”“真相令人意外”误当成正经破题结论）
 const CLICKBAIT_TAIL_AFTER_Q_RE =
-  /(?:只因|真相|结果让人|结局让人|看完|竟然是这样|你知道几个|第\d+个|绝对想不到|太可怕|太离谱)/;
+  /(?:只因|真相|结果让人|结局让人|看完|竟然是这样|你知道几个|第\d+个|绝对想不到|太可怕|太离谱|(?:一次|一口气|\d+分钟)(?:看懂|讲清|带你|了解)|(?:都有了|终于有了|给你)答案)/;
+
+// 要求创作标记与资源/演示语境同时出现，避免单凭游戏名、版本号或一个 MOD 字样豁免。
+function isGameplayShowcase(title, cover) {
+  const modDemo = /(?:^|[^a-z])mod(?![a-z])|模组/i.test(title) &&
+    /音效|替换|演示|展示|发布|自制|实机|试玩|皮肤|配音/.test(title);
+  const expressiveDemo = /什么叫.{1,24}(?:同时还|还能顺[带便手]|又能|一边)/.test(title) &&
+    /(?:新版本|版本更新|加强|削弱|实战|实机|技能|武器|连招|装弹|冷却|通关)/.test(title + ' ' + cover);
+  return modDemo || expressiveDemo;
+}
 
 // 带问号（? / ？）的直起自问自答疑问子句语法特征（拒绝无疑问词的纯争议陈述回声问，且不将“如何”作为设问词）
 const TITLE_EXPLICIT_Q_PATTERNS = [
@@ -260,14 +266,15 @@ function analyzeTitleDiscourseStructure(rawTitle) {
         ? core.slice(0, firstQIdx).replace(STRIP_PUNCT_AND_SPACE_RE, '')
         : beforeExclamClean;
       // 完整事实/看点陈述（>=7 字，如“中国新航母弹射器竟然是歪的！轨道长度大幅提升，…”），区别于“泰柬局势！”等 2~6 字短话题头
-      if (beforeExclamClean.length >= 7 || beforeQClean.length >= 12) {
+      if (!WHY_INTERROGATIVE_RE.test(beforeExclamClean) &&
+          (beforeExclamClean.length >= 7 || beforeQClean.length >= 12)) {
         hasSubstantiveFactLead = true;
       }
     }
   }
 
   if (hasQ) {
-    const qParts = core.split(/[?？]+/);
+    const qParts = core.split(/[?？❓❔]+/);
     const tail = (qParts[qParts.length - 1] || '').trim();
     const tailClean = tail.replace(STRIP_PUNCT_AND_SPACE_RE, '');
     if (
@@ -380,7 +387,7 @@ export function checkTitleQuestionIntent(titleText) {
       // 若段内含短感叹头（如“泰柬局势！柬埔寨…”），取感叹号后的实际问句分句
       const clauseRaw = rawSegment.split(/[!！]/).pop() || rawSegment;
       let nextCursor = qPos + 1;
-      while (nextCursor < core.length && /[?？\s]/.test(core[nextCursor])) {
+      while (nextCursor < core.length && /[?？❓❔\s]/.test(core[nextCursor])) {
         nextCursor++;
       }
       const afterQ = core.slice(nextCursor);
@@ -412,7 +419,7 @@ export function checkTitleQuestionIntent(titleText) {
       cursor = nextCursor;
     }
 
-    const tailAfterLastQ = core.split(/[?？]+/).pop()?.trim() || '';
+    const tailAfterLastQ = core.split(/[?？❓❔]+/).pop()?.trim() || '';
     if (
       bareEchoCount <= 1 &&
       tailAfterLastQ &&
@@ -535,7 +542,7 @@ export function checkCombinedCoverTitleQuestion(headlineText, titleText) {
       questionTrigger: '',
     };
   }
-  const bareQs = (`${hRaw}？${tCore}`.match(/[^?？!！]+[?？]/g) || []).filter((seg) => {
+  const bareQs = (`${hRaw}？${tCore}`.match(/[^?？❓❔!！]+[?？❓❔]/g) || []).filter((seg) => {
     const c = seg.replace(STRIP_PUNCT_AND_SPACE_RE, '');
     return (
       !WHY_INTERROGATIVE_RE.test(c) &&
@@ -572,53 +579,49 @@ export function checkCombinedCoverTitleQuestion(headlineText, titleText) {
 
 export const checkCoverQuestionEnding = checkCoverQuestionIntent;
 
-function measureCoverTitleOverlap(headlineText, coreTitleClean) {
-  if (!headlineText || !coreTitleClean) return 0;
-  const coverChars = headlineText.match(CJK_CHARS_RE) || [];
-  const titleChars = coreTitleClean.match(CJK_CHARS_RE) || [];
-  if (coverChars.length < 4 || titleChars.length < 4) return 0;
-  const coverSet = new Set(coverChars);
-  let shared = 0;
-  for (const ch of titleChars) {
-    if (coverSet.has(ch)) shared++;
+// 统计有序且去重的相邻字对。排除共同疑问词，不再把任意两个问句算成复述。
+function hasHeadlineEcho(headline, title) {
+  if (!headline || !title) return false;
+  function pairs(text) {
+    const clean = text.toLowerCase().replace(STRIP_PUNCT_AND_SPACE_RE, '')
+      .replace(/为什么|是什么|究竟|到底|为啥|为何|怎么|什么/g, '');
+    const result = new Set();
+    for (let i = 1; i < clean.length; i++) result.add(clean.slice(i - 1, i + 1));
+    return result;
   }
-  return shared / Math.min(coverChars.length, titleChars.length);
+  const a = pairs(headline);
+  const b = pairs(title);
+  const size = Math.min(a.size, b.size);
+  if (size < 3) return false;
+  let shared = 0;
+  for (const pair of a) if (b.has(pair)) shared++;
+  return shared >= 3 && (shared / size >= 0.48 || shared >= 7);
 }
 
-function normalizeEvalContext(contextOrTitle) {
-  if (typeof contextOrTitle === 'string') {
-    return {
-      titleText: contextOrTitle.trim(),
-      durationSec: null,
-      viewCount: null,
-      danmakuCount: null,
-    };
-  }
-  if (contextOrTitle && typeof contextOrTitle === 'object') {
-    return {
-      titleText: typeof contextOrTitle.titleText === 'string' ? contextOrTitle.titleText.trim() : '',
-      durationSec:
-        typeof contextOrTitle.durationSec === 'number' && Number.isFinite(contextOrTitle.durationSec)
-          ? contextOrTitle.durationSec
-          : null,
-      viewCount:
-        typeof contextOrTitle.viewCount === 'number' && Number.isFinite(contextOrTitle.viewCount)
-          ? contextOrTitle.viewCount
-          : null,
-      danmakuCount:
-        typeof contextOrTitle.danmakuCount === 'number' && Number.isFinite(contextOrTitle.danmakuCount)
-          ? contextOrTitle.danmakuCount
-          : null,
-    };
-  }
-  return { titleText: '', durationSec: null, viewCount: null, danmakuCount: null };
+// 问答页截图通常只有普通前景字。必须同时看见问句复述和界面计数/反馈文字。
+function isQuestionPanel(text) {
+  return /(?:\d+个回答|\d+条回答|赞同了该回答|人赞同该回答|关注问题|写回答)/.test(
+    text.replace(STRIP_PUNCT_AND_SPACE_RE, '')
+  );
+}
+
+function normalizeEvalContext(input) {
+  const ctx = typeof input === 'string' ? { titleText: input } : input || {};
+  const count = n => Number.isFinite(n) && n >= 0 ? n : null;
+  return {
+    titleText: typeof ctx.titleText === 'string' ? ctx.titleText.trim() : '',
+    durationSec: count(ctx.durationSec),
+    viewCount: count(ctx.viewCount),
+    danmakuCount: count(ctx.danmakuCount),
+    level: getBiliMaskLevel(ctx.filterLevel),
+  };
 }
 
 /**
  * 分析单张封面 RGBA 图像（联合封面弹性配色、封面 OCR 文字与卡片 DOM 多维元数据）
  * @param {{ data: Uint8Array|Uint8ClampedArray, width: number, height: number }} image
  * @param {import('./ppocr_engine.js').PpOcrEngine} ocrEngine
- * @param {{ forceOcr?: boolean, titleText?: string, durationSec?: number|null, viewCount?: number|null, danmakuCount?: number|null }} [options]
+ * @param {{ forceOcr?: boolean, filterLevel?: 'light'|'medium'|'full', titleText?: string, durationSec?: number|null, viewCount?: number|null, danmakuCount?: number|null }} [options]
  */
 export async function analyzeCoverRgba(image, ocrEngine, options = {}) {
   const features = await extractCoverFeatures(image, ocrEngine, options);
@@ -698,17 +701,12 @@ export async function extractCoverFeatures(image, ocrEngine, { forceOcr = false 
 }
 
 /**
- * 四层多维推理裁决器（支持字符串 titleText 或包含 { titleText, durationSec, viewCount, danmakuCount } 的上下文对象）
+ * 支持标题字符串或包含 titleText、durationSec、viewCount、danmakuCount、filterLevel 的上下文对象。
  */
 export function evaluateCover(features, contextOrTitle = '') {
   const ctx = normalizeEvalContext(contextOrTitle);
   const normalizedTitle = ctx.titleText;
   const evaluatedWithTitle = normalizedTitle.length > 0;
-
-  // 若封面无任何特征文字跳过 OCR 且无视频标题，直接保持预筛快速放行状态
-  if (features.stage === 'prefilter_skipped' && !evaluatedWithTitle) {
-    return { ...features, evaluatedWithTitle };
-  }
 
   const styleRes = features.style || {};
   const ocrText = features.ocrText || '';
@@ -717,22 +715,14 @@ export function evaluateCover(features, contextOrTitle = '') {
 
   // Layer 0：全卡级非营销体裁硬性护栏
   const titleWithoutTags = normalizedTitle.replace(/#[^\s#]+/g, ' ');
-  const globalExcluded =
+  const showcase = isGameplayShowcase(titleWithoutTags, ocrText);
+  const globalExcluded = showcase ||
     GLOBAL_NON_WASH_EXCLUSION_RE.test(ocrText) ||
     GLOBAL_NON_WASH_EXCLUSION_RE.test(titleWithoutTags) ||
     GLOBAL_NON_WASH_EXCLUSION_RE.test(`${ocrText} ${titleWithoutTags}`);
 
   // Layer 1：封面、标题与跨端组合的设问 vs 争议点意图提取（双端均检，便于识别同句复读）
-  const rawCoverQ = lines.length > 0 ? checkCoverQuestionIntent(lines) : {
-    hasQuestionIntent: false,
-    endsWithQuestion: false,
-    hasControversyPitch: false,
-    questionSource: '',
-    questionReason: '',
-    questionTrigger: '',
-    headlineText: '',
-    matchedLine: '',
-  };
+  const rawCoverQ = checkCoverQuestionIntent(lines.filter(line => (line.confidence ?? 1) >= 0.6));
   const coverQ = globalExcluded
     ? {
         ...rawCoverQ,
@@ -764,19 +754,11 @@ export function evaluateCover(features, contextOrTitle = '') {
     titleQ.hasQuestionIntent ||
     Boolean(combinedQ && combinedQ.hasQuestionIntent);
 
-  const pseudoRes = !hasQuestionOnly
+  const pseudoRes = !showcase && !hasQuestionOnly
     ? checkPseudoScienceHook(ocrText, normalizedTitle)
     : { hasPseudoHook: false, hookSource: '', hookReason: '', hookTrigger: '' };
 
-  const discourse = evaluatedWithTitle
-    ? analyzeTitleDiscourseStructure(normalizedTitle)
-    : {
-        core: '',
-        coreClean: '',
-        hasSubstantiveFactLead: false,
-        hasPostQuestionThesis: false,
-        hasControversyQuestionMark: false,
-      };
+  const discourse = analyzeTitleDiscourseStructure(normalizedTitle);
 
   const combinedCleanForStrength = `${coverQ.headlineText || ocrText} ${discourse.core || titleWithoutTags}`
     .replace(STRIP_PUNCT_AND_SPACE_RE, '');
@@ -796,42 +778,28 @@ export function evaluateCover(features, contextOrTitle = '') {
   // Layer 2：多维正向证据聚合
   const hookScore = isStrongMarketingHook ? 62 : hasQuestionOnly ? 50 : 0;
 
-  const baseVisualScore =
-    typeof styleRes.styleScore === 'number'
-      ? styleRes.styleScore
-      : styleRes.styleMatched
-      ? 50
-      : styleRes.hasDarkPosterMultiColor
-      ? 38
-      : styleRes.hasSoloWhiteEmphasis
-      ? 30
-      : 0;
-  const visualScore =
-    pseudoRes.hasPseudoHook && styleRes.hasDarkPosterMultiColor && baseVisualScore < 50
-      ? 50
-      : baseVisualScore;
-  const visualTier =
-    styleRes.visualTier ||
-    (styleRes.styleMatched
-      ? 'strong_dual'
-      : styleRes.hasSoloWhiteEmphasis
-      ? 'solo_white_emphasis'
-      : 'none');
+  const layoutScore = styleRes.layoutScore || 0;
+  const paletteScore = styleRes.paletteScore || 0;
+  const visualScore = layoutScore + paletteScore;
+  const visualTier = styleRes.visualTier || 'none';
 
   let echoScore = 0;
+  let panelScore = 0;
   let brevityScore = 0;
   let durationScore = 0;
   let engagementScore = 0;
   let reliefScore = 0;
 
   if (hookScore > 0) {
-    // 2a. 封面与标题双端同句复读设问
-    const overlapRatio = measureCoverTitleOverlap(coverQ.headlineText, discourse.coreClean);
-    const hasDualQuestionEcho =
-      (coverQ.hasQuestionIntent && titleQ.hasQuestionIntent) ||
-      (overlapRatio >= 0.52 && discourse.coreClean.length > 0 && discourse.coreClean.length <= 20);
-    if (hasDualQuestionEcho) {
-      echoScore = 12;
+    // 只有标题提问而封面只点出主题时，字面重合不能算两次提问。
+    const repeatedQuestion = titleQ.hasQuestionIntent &&
+      (coverQ.hasQuestionIntent || coverQ.hasControversyPitch);
+    if ((repeatedQuestion || pseudoRes.hasPseudoHook) &&
+        hasHeadlineEcho(coverQ.headlineText, discourse.coreClean)) {
+      echoScore = 14;
+      if (coverQ.hasQuestionIntent && titleQ.hasQuestionIntent && isQuestionPanel(ocrText)) {
+        panelScore = 20;
+      }
     }
 
     // 2b. 极短裸问句标题（缺乏背景与标的上下文的快餐设问标题，如 12 字“新疆黄胡萝卜为啥内地少见？”）
@@ -843,40 +811,20 @@ export function evaluateCover(features, contextOrTitle = '') {
       !discourse.hasSubstantiveFactLead &&
       !discourse.hasPostQuestionThesis
     ) {
-      brevityScore = 8;
+      brevityScore = 6;
     }
 
-    // 2c. 时长风险与长视频深度保护（仅对具备真实社区互动基数的中长视频授予时长豁免，防止零弹幕洗稿长流水账蹭减免）
-    const dur = ctx.durationSec;
-    const views = ctx.viewCount;
-    const dm = ctx.danmakuCount;
-    const dmRatio = views && views > 0 && dm !== null ? dm / views : null;
-    const hasLowLongEngagement =
-      views !== null && dm !== null && (dm < 25 || (dmRatio !== null && dmRatio < 0.0008));
-
-    if (dur !== null && dur > 0) {
-      if (dur <= 75) {
-        durationScore = 22;
-      } else if (dur <= 135) {
-        durationScore = 14;
-      } else if (dur <= 210) {
-        durationScore = 5;
-      } else if (dur >= 540 && !hasLowLongEngagement && !pseudoRes.hasPseudoHook) {
-        durationScore = -20;
-      } else if (dur >= 360 && !hasLowLongEngagement && !pseudoRes.hasPseudoHook) {
-        durationScore = -12;
-      }
+    // 时长和弹幕都只是弱证据。缺失统计保持中性，长片与活跃讨论最多合计减 8 分。
+    const { durationSec: dur, viewCount: views, danmakuCount: dm } = ctx;
+    if (dur > 0) {
+      durationScore = dur <= 75 ? 10 : dur <= 135 ? 6 : dur <= 210 ? 3 : 0;
     }
-
-    // 2d & Layer 3a. 弹幕/播放互动密度双向校准（低弹幕快餐划走加权 vs 具备实质弹幕规模的社区讨论保护）
-    if (views !== null && dm !== null && dmRatio !== null) {
-      if (views >= 4000 && dmRatio < 0.0006) {
-        engagementScore = 10;
-      } else if (
-        !pseudoRes.hasPseudoHook &&
-        ((views >= 10000 && dm >= 80 && dmRatio >= 0.0018) || dm >= 500)
-      ) {
-        engagementScore = -20;
+    if (views >= 4000 && dm !== null) {
+      const ratio = dm / views;
+      if (ratio < 0.0006) {
+        engagementScore = 4;
+      } else if (dur >= 360 && dm >= 80 && ratio >= 0.0018) {
+        engagementScore = -8;
       }
     }
 
@@ -889,7 +837,7 @@ export function evaluateCover(features, contextOrTitle = '') {
         NAMED_WORK_BOOKMARK_RE.test(normalizedTitle) &&
         (dur === null || dur >= 180 || !isStrongMarketingHook)
       ) {
-        reliefScore -= 15;
+        reliefScore -= 25;
       }
     }
   }
@@ -901,6 +849,7 @@ export function evaluateCover(features, contextOrTitle = '') {
           hookScore +
             visualScore +
             echoScore +
+            panelScore +
             brevityScore +
             durationScore +
             engagementScore +
@@ -908,13 +857,7 @@ export function evaluateCover(features, contextOrTitle = '') {
         )
       : 0;
 
-  const matched = totalScore >= MASK_SCORE_THRESHOLD;
-
-  const effectiveStyleVariant =
-    styleRes.styleVariant ||
-    (pseudoRes.hasPseudoHook && styleRes.hasDarkPosterMultiColor
-      ? 'dark_poster_multicolor'
-      : '');
+  const matched = totalScore >= ctx.level.threshold;
 
   const hookType = hasQuestionOnly
     ? 'question'
@@ -951,15 +894,15 @@ export function evaluateCover(features, contextOrTitle = '') {
 
   return {
     matched,
+    filterLevel: ctx.level.key,
+    threshold: ctx.level.threshold,
     stage: features.stage,
     evaluatedWithTitle,
     flags: {
       hasWhiteText: Boolean(styleRes.hasWhiteText ?? features.flags?.hasWhiteText),
       hasYellowText: Boolean(styleRes.hasYellowText ?? features.flags?.hasYellowText),
       hasRedText: Boolean(styleRes.hasRedText ?? features.flags?.hasRedText),
-      hasBlackStroke:
-        Boolean(styleRes.hasBlackStroke ?? features.flags?.hasBlackStroke) ||
-        Boolean(pseudoRes.hasPseudoHook && styleRes.hasDarkPosterMultiColor),
+      hasBlackStroke: Boolean(styleRes.hasBlackStroke ?? features.flags?.hasBlackStroke),
       hasRedStroke: Boolean(styleRes.hasRedStroke ?? features.flags?.hasRedStroke),
       endsWithQuestion: Boolean(coverQ.endsWithQuestion),
       hasQuestionIntent: hasQuestionOnly || pseudoRes.hasPseudoHook,
@@ -968,13 +911,17 @@ export function evaluateCover(features, contextOrTitle = '') {
       hookStrength,
       visualTier,
       questionSource,
-      styleVariant: effectiveStyleVariant,
+      styleVariant: styleRes.styleVariant || '',
+      showcase,
       questionReason,
       questionTrigger,
       score: totalScore,
       scoreBreakdown: {
         hook: hookScore,
         visual: visualScore,
+        palette: paletteScore,
+        layout: layoutScore,
+        panel: panelScore,
         echo: echoScore,
         brevity: brevityScore,
         duration: durationScore,

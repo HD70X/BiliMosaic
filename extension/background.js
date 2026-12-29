@@ -5,6 +5,7 @@
 
 import { downloadCover, encodeCover } from './src/core/cover_download.js';
 import { CoverQueue } from './src/core/cover_queue.js';
+import './src/core/filter_levels.js';
 import { evaluateCover } from './src/core/cover_analyzer.js';
 
 const OFFSCREEN_PATH = 'offscreen.html';
@@ -17,14 +18,16 @@ const LEGACY_CACHE_KEYS = [
   'coverAnalysisCacheV1_4',
   'coverAnalysisCacheV1_6',
   'coverAnalysisCacheV1_6_1',
+  'coverAnalysisCacheV1_7_0',
 ];
-const CACHE_STORAGE_KEY = 'coverAnalysisCacheV1_7_0';
+const CACHE_STORAGE_KEY = 'coverAnalysisCacheV1_7_1';
 const MAX_CACHE_ENTRIES = 1200;
 
 const DEFAULT_SETTINGS = {
   enabled: true,
   debugBadge: false,
   theme: 'system',
+  filterLevel: getBiliMaskLevel().key,
 };
 
 const DEFAULT_STATS = {
@@ -75,10 +78,10 @@ function checkEpoch(expected) {
 async function initStorageDefaults() {
   const data = await chrome.storage.local.get(['settings', 'exemptUids', 'exemptBvids', 'stats']);
   const updates = {};
-  if (!data.settings) {
-    updates.settings = { ...DEFAULT_SETTINGS };
-  } else if (!data.settings.theme) {
-    updates.settings = { ...DEFAULT_SETTINGS, ...data.settings, theme: 'system' };
+  const settings = data.settings || {};
+  const filterLevel = getBiliMaskLevel(settings.filterLevel).key;
+  if (!settings.theme || settings.filterLevel !== filterLevel) {
+    updates.settings = { ...DEFAULT_SETTINGS, ...settings, theme: settings.theme || 'system', filterLevel };
   }
   if (!data.exemptUids) updates.exemptUids = {};
   if (!data.exemptBvids) updates.exemptBvids = {};
@@ -287,6 +290,7 @@ async function analyzeCoverWithCache({
   durationSec = null,
   viewCount = null,
   danmakuCount = null,
+  filterLevel,
   forceOcr,
   generation,
   retry = false,
@@ -326,9 +330,9 @@ async function analyzeCoverWithCache({
     durationSec,
     viewCount,
     danmakuCount,
+    filterLevel,
   });
   entry.flags = result.flags;
-  entry.matched = result.matched;
   entry.headlineText = result.headlineText;
   memoryCache.delete(cacheKey);
   memoryCache.set(cacheKey, entry);
@@ -359,12 +363,13 @@ async function clearCache({ keepStats }) {
   });
 }
 
-async function getCacheSummary() {
+async function getCacheSummary({ filterLevel }) {
   await ensureCacheLoaded();
+  const { threshold } = getBiliMaskLevel(filterLevel);
   const accepted = [...memoryCache.values()].filter(entry => entry.countedStage);
   const recent = accepted.slice(-8).reverse().map(entry => ({
     key: entry.bvid,
-    matched: entry.matched,
+    matched: entry.flags.score >= threshold,
     flags: entry.flags,
     ocrText: entry.headlineText || entry.features.ocrText || '',
     stage: entry.features.stage,

@@ -5,7 +5,7 @@
  *   2. 单色暖调强调大字（solo_accent）：全黄/淡黄/橘黄/偏红橘/全红描边或暗影主标题，及纯暗底双色海报
  *   3. 单色纯白强调贴片（solo_white_emphasis）：中上部/多行/大字号纯白描边或半屏黑底抠图纯白大字（白色自身即强调色，自动排除底部小号普通视频字幕）
  *
- * Stage 1 预筛策略：对全部检出特征文字候选（含单色白字、单色淡黄/黄/橘/红字、双色及浅底撞色）的封面均放行进入 PP-OCRv4 识别。
+ * 配色之外，连续出现的密集对比边缘也可触发 OCR。大字排版和配色分别计分。
  */
 
 export const PIXEL_OTHER = 0;
@@ -183,14 +183,14 @@ function measureOuterRingStats(classMap, imgW, imgH, rect, expandPx = 6) {
   const y1 = Math.min(imgH - 2, rect.y1 + expandPx);
 
   if (x1 <= x0 + 2 || y1 <= y0 + 2) {
-    return { total: 0, whiteRatio: 0, blackRatio: 0, darkRatio: 0, redRatio: 0 };
+    return { total: 0, whiteRatio: 0, blackRatio: 0, darkRatio: 0, warmRatio: 0 };
   }
 
   let total = 0;
   let white = 0;
   let black = 0;
   let dark = 0;
-  let red = 0;
+  let warm = 0;
 
   const sample = (c) => {
     total++;
@@ -200,8 +200,8 @@ function measureOuterRingStats(classMap, imgW, imgH, rect, expandPx = 6) {
       dark++;
     } else if (c === PIXEL_SOFT_DARK) {
       dark++;
-    } else if (c === PIXEL_RED) {
-      red++;
+    } else if (c === PIXEL_RED || c === PIXEL_YELLOW) {
+      warm++;
     }
   };
 
@@ -220,7 +220,7 @@ function measureOuterRingStats(classMap, imgW, imgH, rect, expandPx = 6) {
     whiteRatio: total > 0 ? white / total : 0,
     blackRatio: total > 0 ? black / total : 0,
     darkRatio: total > 0 ? dark / total : 0,
-    redRatio: total > 0 ? red / total : 0,
+    warmRatio: total > 0 ? warm / total : 0,
   };
 }
 
@@ -473,10 +473,29 @@ function emptyRegionStats() {
   };
 }
 
-/**
- * Stage 1：全图 ~2ms 快速特征文字像素预筛 (V1.7)
- * 对全部检出特征文字候选（单色白字描边/黑底白字、单色淡黄/黄/橘黄/偏红橘/红字、双色及浅底深字撞色海报）的内容均放行进入 OCR
- */
+// 仅在原预筛没有候选时稀疏采样。跨色相的窄笔画在相邻行会有反复跳变，
+// 纯色、缓变背景和单条轮廓不够。只唤醒 OCR，不给照片纹理直接加分。
+function hasContrastBand({ data, width, height }) {
+  const minEdges = Math.max(8, Math.round(width / 32));
+  let consecutive = 0;
+  for (let y = 2; y < height - 2; y += 2) {
+    let edges = 0;
+    let first = -1;
+    let last = -1;
+    for (let x = 2, p = (y * width + x) * 4; x < width - 2; x += 2, p += 8) {
+      if (Math.abs(data[p] - data[p - 8]) < 80 &&
+          Math.abs(data[p + 1] - data[p - 7]) < 80 &&
+          Math.abs(data[p + 2] - data[p - 6]) < 80) continue;
+      if (!edges) first = x;
+      edges++;
+      last = x;
+    }
+    consecutive = edges >= minEdges && last - first >= width * 0.22 ? consecutive + 1 : 0;
+    if (consecutive >= 3) return true;
+  }
+  return false;
+}
+
 export function preFilterCoverStyle(image) {
   const t0 = performance.now();
   const classMap = buildColorClassMap(image);
@@ -525,7 +544,8 @@ export function preFilterCoverStyle(image) {
     hasWhiteDarkCandidate ||
     hasWarmDarkCandidate ||
     hasWhiteRedCandidate ||
-    hasLightPosterCandidate;
+    hasLightPosterCandidate ||
+    hasContrastBand(image);
 
   return {
     passed,
@@ -541,14 +561,30 @@ export function preFilterCoverStyle(image) {
   };
 }
 
-/**
- * Stage 2：结合 OCR 检出的真实主标题文本框，精确判定是否符合目标描边/暗影或暗黑伪科普海报配色体系
- */
+// 字高、行宽、行间距以图片尺寸归一化，不依赖前景或背景的颜色。
+// 同一行被分成多个框时不重复加分，底部小字幕和孤立角标不作为主标题。
+function measureHeadlineLayout(boxes, imgW, imgH) {
+  const candidates = boxes.filter(r =>
+    r.width >= imgW * 0.22 && r.height >= imgH * 0.06 &&
+    (r.y0 < imgH * 0.72 || r.height >= imgH * 0.15)
+  );
+  if (!candidates.length) return 0;
+  const largest = candidates.reduce((a, b) => a.height > b.height ? a : b);
+  const multiLine = candidates.some(r =>
+    Math.abs((r.y0 + r.y1) - (largest.y0 + largest.y1)) >= 0.7 * (r.height + largest.height)
+  );
+  if (largest.height < imgH * 0.095) return multiLine ? 14 : 0;
+  if (multiLine) return 28;
+  return largest.height >= imgH * 0.15 ? 24 : 18;
+}
+
 export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precomputedGlobalStats = null) {
   if (!lines || lines.length === 0) {
     return {
       styleMatched: false,
       visualTier: 'none',
+      layoutScore: 0,
+      paletteScore: 0,
       styleScore: 0,
       hasSoloWhiteEmphasis: false,
       hasDarkPosterMultiColor: false,
@@ -625,11 +661,16 @@ export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precompu
   let aggRedDarkStroked = 0;
 
   const boxSummaries = [];
+  const headlineBoxes = [];
 
   for (const line of lines) {
     if (line.rect.height < minValidH) continue;
     const trimmedText = (line.text || '').trim();
+    const glyphs = trimmedText.replace(/[\s\p{P}\p{S}]/gu, '');
+    if (line.confidence < 0.6 || !glyphs ||
+        (glyphs.length === 1 && (!/\p{Script=Han}/u.test(glyphs) || line.rect.height < imgH * 0.2))) continue;
     if (hasAnyCjkLine && PURE_LATIN_BANNER_RE.test(trimmedText)) continue;
+    if (line.rect.y0 >= imgH * 0.72 && line.rect.height < imgH * 0.095) continue;
     if (
       line.rect.y0 >= imgH * 0.78 &&
       PLAYER_HUD_STATS_RE.test(trimmedText) &&
@@ -638,6 +679,7 @@ export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precompu
       continue;
     }
 
+    headlineBoxes.push(line.rect);
     const paddedRect = {
       x0: Math.max(4, line.rect.x0 - 4),
       y0: Math.max(4, line.rect.y0 - 4),
@@ -717,7 +759,9 @@ export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precompu
       st.yellowDarkDualRatio >= 0.16 &&
       st.darkAreaRatio >= 0.08 &&
       st.darkAreaRatio <= 0.65;
-    const boxYellowBlack = hardYellowBlack || softYellowShadow || dropShadowYellow;
+    // 暖色背景透过白字黑边的空隙时，框外比框内更暖，不应拼成双色标题。
+    const warmBackground = ring.warmRatio > 0.55 && ring.warmRatio > st.warmPixels / st.area;
+    const boxYellowBlack = !warmBackground && (hardYellowBlack || softYellowShadow || dropShadowYellow);
 
     const hardRedBlack =
       st.redPixels >= minDominantColorPx &&
@@ -730,7 +774,7 @@ export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precompu
       st.redDarkDualRatio >= 0.12 &&
       st.darkAreaRatio >= 0.05 &&
       st.darkAreaRatio <= 0.55;
-    const boxRedBlack = hardRedBlack || softRedShadow;
+    const boxRedBlack = !warmBackground && (hardRedBlack || softRedShadow);
 
     // V1.7 统一暖色（淡黄/黄/橘黄/偏红橘黄/红）外轮廓判定：兼容 AI 生成的偏红橘黄跨通道渐变字面
     const hardWarmBlack =
@@ -752,10 +796,11 @@ export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precompu
       st.warmDarkDualRatio >= 0.16 &&
       st.darkAreaRatio >= 0.08 &&
       st.darkAreaRatio <= 0.65;
-    const boxWarmBlack =
-      boxYellowBlack || boxRedBlack || hardWarmBlack || softWarmShadow || dropShadowWarm;
+    const boxWarmBlack = !warmBackground &&
+      (boxYellowBlack || boxRedBlack || hardWarmBlack || softWarmShadow || dropShadowWarm);
 
     const boxRedBlackSolo =
+      !warmBackground &&
       !isPureBlackCanvas &&
       st.redPixels >= minSoloRedPixels &&
       st.redStrokeRatio >= 0.56 &&
@@ -901,53 +946,50 @@ export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precompu
 
   let styleVariant = '';
   let visualTier = 'none';
-  let styleScore = 0;
 
   if (hasWhiteRedStyle && hasAnyBlackStrokedStyle) {
     styleVariant = 'white_red_combo';
     visualTier = 'strong_dual';
-    styleScore = 50;
   } else if (hasWhiteRedStrokeBox) {
     styleVariant = 'white_red_stroke';
     visualTier = 'strong_dual';
-    styleScore = 50;
   } else if (hasRedBlackStyle && (hasWhiteBlackStyle || hasYellowBlackStyle)) {
     styleVariant = 'red_black_combo';
     visualTier = 'strong_dual';
-    styleScore = 50;
   } else if (hasWhiteBlackStyle && (hasYellowBlackStyle || hasWarmBlackStyle)) {
     styleVariant = hasSoftShadowBox ? 'white_yellow_shadow' : 'white_yellow_black';
     visualTier = 'strong_dual';
-    styleScore = 50;
   } else if (hasDarkBackdropDualColor) {
     styleVariant = hasYellowBlackBox
       ? 'dark_backdrop_yellow_white'
       : 'dark_backdrop_red_white';
     visualTier = 'strong_dual';
-    styleScore = 50;
   } else if (hasLightPosterDualColor) {
     styleVariant = 'light_poster_accent';
     visualTier = 'strong_dual';
-    styleScore = 50;
   } else if (hasRedBlackSoloBox) {
     styleVariant = 'red_black_solo';
     visualTier = 'solo_accent';
-    styleScore = 38;
   } else if (hasWarmSoloBox) {
     styleVariant = 'warm_accent_solo';
     visualTier = 'solo_accent';
-    styleScore = 38;
   } else if (hasDarkPosterMultiColor) {
     styleVariant = 'dark_poster_multicolor';
     visualTier = 'solo_accent';
-    styleScore = 38;
   } else if (hasSoloWhiteEmphasis) {
     styleVariant = 'solo_white_emphasis';
     visualTier = 'solo_white_emphasis';
-    styleScore = 30;
   }
 
-  const styleMatched = visualTier === 'strong_dual' || visualTier === 'solo_accent';
+  const layoutScore = measureHeadlineLayout(headlineBoxes, imgW, imgH);
+  const paletteScore = visualTier === 'strong_dual' ? 14
+    : visualTier === 'solo_accent' ? 8 : hasSoloWhiteEmphasis ? 6 : 0;
+  if (layoutScore && !paletteScore) {
+    visualTier = 'headline';
+    styleVariant = 'headline_layout';
+  }
+  const styleScore = layoutScore + paletteScore;
+  const styleMatched = styleScore > 0;
 
   const hasWhiteText =
     hasWhiteBlackStyle || hasWhiteRedStyle || hasWhiteBlackBox || hasSoloWhiteEmphasis;
@@ -982,6 +1024,8 @@ export function verifyBoxesTypographyStyle(classMap, imgW, imgH, lines, precompu
   return {
     styleMatched,
     visualTier,
+    layoutScore,
+    paletteScore,
     styleScore,
     hasSoloWhiteEmphasis,
     hasDarkPosterMultiColor,

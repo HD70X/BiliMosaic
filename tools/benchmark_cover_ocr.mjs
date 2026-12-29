@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
  * 离线封面识别端到端基准测试脚本
- * 直接复用 extension/src/core/ 下的生产推理代码（Stage 1 配色描边预筛 + Stage 2 PP-OCRv4 ONNX 识字），
- * 在 assets/samples/samples.json 真实样本与 L0 优质 UP 对照集上评测耗时、预筛过滤率、OCR 识字效果与命中明细。
+ * 复用生产图片特征提取与评分逻辑。--offline 只读缓存，--baseline 指定本地解压的旧版扩展目录。
  * 所有缓存缩略图与评测报告均输出至 tmp/scratch/。
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
 import { PpOcrEngine } from '../extension/src/core/ppocr_engine.js';
-import { analyzeCoverRgba } from '../extension/src/core/cover_analyzer.js';
+import '../extension/src/core/cover_url.js';
+import { evaluateCover, extractCoverFeatures } from '../extension/src/core/cover_analyzer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -23,6 +24,11 @@ const REPORT_PATH = path.join(REPO_ROOT, 'tmp', 'scratch', 'cover_ocr_benchmark_
 
 const require = createRequire(path.join(EXT_DIR, 'package.json'));
 const jpeg = require('jpeg-js');
+const { values: options } = parseArgs({
+  options: { offline: { type: 'boolean' }, baseline: { type: 'string' } },
+});
+const levels = ['light', 'medium', 'full'].map(getBiliMaskLevel);
+const versionOf = dir => JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).version;
 
 function verifySelectorsLogic() {
   const code = fs.readFileSync(path.join(EXT_DIR, 'src/content/selectors.js'), 'utf8');
@@ -38,7 +44,7 @@ function verifySelectorsLogic() {
     [{ hostname: 'search.bilibili.com', pathname: '/all' }, true],
     [{ hostname: 'www.bilibili.com', pathname: '/video/BV0000000001' }, false],
     [{ hostname: 'www.bilibili.com', pathname: '/v/popular/all' }, false],
-    [{ hostname: 'space.bilibili.com', pathname: '/9458053' }, false],
+    [{ hostname: 'space.bilibili.com', pathname: '/1' }, false],
   ];
   for (const [loc, expected] of cases) {
     const actual = S.isSupportedListPage(loc);
@@ -49,16 +55,6 @@ function verifySelectorsLogic() {
   console.log('[OK] selectors.js 页面作用范围校验通过（仅首页推荐与搜索页生效，非目标页豁免）');
 }
 
-function toHttpsThumb16x9(rawPic) {
-  if (!rawPic) return '';
-  let u = rawPic.trim();
-  if (u.startsWith('//')) u = `https:${u}`;
-  else if (u.startsWith('http://')) u = `https://${u.slice(7)}`;
-  const atIdx = u.indexOf('@');
-  if (atIdx !== -1) u = u.slice(0, atIdx);
-  return `${u}@480w_270h_1c.jpg`;
-}
-
 async function fetchCoverJpegBuffer(bvid, picUrl) {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   const localPath = path.join(CACHE_DIR, `${bvid}.jpg`);
@@ -66,6 +62,7 @@ async function fetchCoverJpegBuffer(bvid, picUrl) {
     return fs.readFileSync(localPath);
   }
 
+  if (options.offline) throw new Error('未缓存缩略图');
   let resolvedPic = picUrl;
   if (!resolvedPic) {
     const apiResp = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`, {
@@ -75,8 +72,8 @@ async function fetchCoverJpegBuffer(bvid, picUrl) {
     const apiJson = await apiResp.json();
     resolvedPic = apiJson?.data?.pic || '';
   }
-  const thumbUrl = toHttpsThumb16x9(resolvedPic);
-  if (!thumbUrl) return null;
+  const thumbUrl = normalizeBiliCoverUrl(resolvedPic);
+  if (!thumbUrl) throw new Error('没有有效的封面地址');
 
   const imgResp = await fetch(thumbUrl, {
     headers: {
@@ -85,7 +82,7 @@ async function fetchCoverJpegBuffer(bvid, picUrl) {
     },
     signal: AbortSignal.timeout(8000),
   });
-  if (!imgResp.ok) return null;
+  if (!imgResp.ok) throw new Error('封面 HTTP ' + imgResp.status);
   const buf = Buffer.from(await imgResp.arrayBuffer());
   fs.writeFileSync(localPath, buf);
   return buf;
@@ -124,178 +121,107 @@ async function main() {
     : [];
   const picByBvid = new Map(uploads.map((u) => [u.bvid, u.pic]));
 
-  // 构建评测集：
-  // 1) 前 18 条用户手选样本（含 allow 反例 sample-0011 与 borderline）
-  // 2) 黑名单各不同 UP 主的代表正样本（每号取 1 条高播放代表，覆盖全部 77 个低质账号）
-  // 3) L0 优质 UP 主对照集（优先挑标题含问号/疑问词的视频，共 27 个优质账号每号 1 条）
-  const evalItems = [];
-  const seenBvids = new Set();
-
-  for (const s of samplesData.items.slice(0, 18)) {
-    seenBvids.add(s.bvid);
-    evalItems.push({
-      group: s.polarity === 'allow' ? 'allow_handpicked' : s.polarity === 'borderline' ? 'borderline_handpicked' : 'block_handpicked',
-      id: s.id,
-      bvid: s.bvid,
-      author: s.metadata?.up_name || '手选样本',
-      title: s.title_snapshot || '',
-      pic: picByBvid.get(s.bvid) || '',
-    });
+  // 覆盖全部逐条标注和按作者采样的记录。不再依据数组位置推断分组。
+  const items = samplesData.items.map(item => ({
+    ...item,
+    group: item.polarity === 'block' && item.metadata?.sample_source === 'user_bilibili_blacklist'
+      ? 'block_author' : item.polarity,
+  }));
+  const controlPath = path.join(REPO_ROOT, 'tmp/scratch/cover_controls.json');
+  if (fs.existsSync(controlPath)) {
+    const seen = new Set(items.map(item => item.bvid));
+    for (const item of JSON.parse(fs.readFileSync(controlPath, 'utf8'))) {
+      if (seen.has(item.bvid)) continue;
+      if (!/^[a-z_]+$/.test(item.group)) throw new Error('无效的补充评测分组');
+      seen.add(item.bvid);
+      items.push({ ...item, id: `extra-${items.length + 1}`, group: `proxy_${item.group}` });
+    }
   }
+  if (!items.length) throw new Error('没有可评测的样本');
+  if (items.some(item => !/^BV[0-9A-Za-z]{10}$/.test(item.bvid))) throw new Error('样本编号格式错误');
 
-  const seenBlockMids = new Set();
-  for (const s of samplesData.items.slice(18)) {
-    if (s.polarity !== 'block' || seenBvids.has(s.bvid)) continue;
-    const mid = s.metadata?.up_mid;
-    if (mid && seenBlockMids.has(mid)) continue;
-    if (mid) seenBlockMids.add(mid);
-    seenBvids.add(s.bvid);
-    evalItems.push({
-      group: 'block_blacklist_ups',
-      id: s.id,
-      bvid: s.bvid,
-      author: s.metadata?.up_name || '',
-      title: s.title_snapshot || '',
-      pic: picByBvid.get(s.bvid) || '',
-    });
-  }
-
-  const l0Names = [
-    '李永乐老师官方', 'Linvo说宇宙', '李论科学', '波士顿圆脸', '马督工', '敖厂长',
-    '老番茄', '文曰小强', '科幻Fans布玛', '戴锦华讲电影', '木鱼水心', '老孙聊游戏',
-    '我的样子平平无奇', '皮儿威-', '都说先生', '文西与阿漆', '拧不动啊真拧不动',
-    '老片复盘半只猫', '啊粥粥啊粥', '穿毛裤的小拉泽', '月巴哥GO', '哇塞几张',
-    '姬一元', '咻咻满', '小琨爱小蛊', '止戈电影',
-  ];
-  const uploadsByAuthor = new Map();
-  for (const u of uploads) {
-    if (!uploadsByAuthor.has(u.author)) uploadsByAuthor.set(u.author, []);
-    uploadsByAuthor.get(u.author).push(u);
-  }
-  for (const name of l0Names) {
-    const list = (uploadsByAuthor.get(name) || []).sort((a, b) => (b.play || 0) - (a.play || 0));
-    if (!list.length) continue;
-    const qPick = list.find((u) => /[?？]|为什么|为何|如何|怎么/.test(u.title || ''));
-    const pick = qPick || list[0];
-    if (seenBvids.has(pick.bvid)) continue;
-    seenBvids.add(pick.bvid);
-    evalItems.push({
-      group: 'control_L0_quality',
-      id: 'L0',
-      bvid: pick.bvid,
-      author: pick.author,
-      title: pick.title || '',
-      pic: pick.pic || '',
-    });
-  }
-
-  console.log(`[评测开始] 共计 ${evalItems.length} 张真实 16:9 视频封面（正在拉取/读取本地缓存）...`);
-
+  const baseline = options.baseline
+    ? await import(pathToFileURL(path.resolve(options.baseline, 'src/core/cover_analyzer.js')))
+    : null;
   const results = [];
-  for (const item of evalItems) {
+  const failures = [];
+  console.log(`[评测开始] ${items.length} 张封面，使用同一份 OCR 结果比较各档位`);
+  for (const item of items) {
     try {
-      const buf = await fetchCoverJpegBuffer(item.bvid, item.pic);
-      if (!buf) continue;
-      const rgba = jpeg.decode(buf, { useTArray: true });
-      // 按日常默认两级级联模式运行（预筛通过才调 OCR），对前 18 条手选样本额外记录强制完整 OCR 结果以核验识字质量
-      const cascadeRes = await analyzeCoverRgba(rgba, engine, {
-        forceOcr: false,
-        titleText: item.title,
-      });
-      let fullOcrText = cascadeRes.headlineText || cascadeRes.ocrText;
-      if (item.group.endsWith('_handpicked') && cascadeRes.stage === 'prefilter_skipped') {
-        const forced = await analyzeCoverRgba(rgba, engine, {
-          forceOcr: true,
-          titleText: item.title,
-        });
-        fullOcrText = forced.headlineText || forced.ocrText;
+      const buf = await fetchCoverJpegBuffer(item.bvid, item.pic || picByBvid.get(item.bvid));
+      const image = jpeg.decode(buf, { useTArray: true });
+      const context = {
+        titleText: item.title_snapshot || '',
+        durationSec: item.metadata?.duration_sec ?? null,
+        viewCount: item.metadata?.view ?? null,
+        danmakuCount: item.metadata?.danmaku ?? null,
+      };
+      // 各版本分别走自己的预筛与评分，仅在需要 OCR 时对同一张图识别一次。
+      let ocr;
+      const cachedEngine = { recognize: () => (ocr ??= engine.recognize(image)) };
+      const features = await extractCoverFeatures(image, cachedEngine);
+      const decisions = levels.map(level => evaluateCover(features, { ...context, filterLevel: level.key }));
+      const old = baseline ? await baseline.analyzeCoverRgba(image, cachedEngine, context) : null;
+      const hits = decisions.map(r => r.matched);
+      if ((hits[0] && !hits[1]) || (hits[1] && !hits[2])) {
+        throw new Error('三档命中集合不满足包含关系');
       }
-      results.push({ ...item, res: cascadeRes, fullOcrText });
+      if (old) hits.unshift(old.matched);
+      const checkSkipped = features.stage === 'prefilter_skipped' && item.polarity && item.group !== 'block_author';
+      const ocrText = checkSkipped ? (await cachedEngine.recognize()).fullText : features.ocrText;
+      results.push({ item, result: decisions[1], hits, ocrText, checkSkipped });
     } catch (err) {
-      console.warn(`[WARN] ${item.bvid} 处理失败:`, err.message);
+      failures.push(`${item.id} · ${err.message}`);
     }
   }
 
-  const byGroup = {};
-  for (const r of results) {
-    if (!byGroup[r.group]) {
-      byGroup[r.group] = { total: 0, prefilterSkipped: 0, ocrRan: 0, matched: 0, totalMs: 0, hits: [] };
-    }
-    const g = byGroup[r.group];
-    g.total++;
-    if (r.res.stage === 'prefilter_skipped') g.prefilterSkipped++;
-    else g.ocrRan++;
-    if (r.res.matched) {
-      g.matched++;
-      g.hits.push(r);
-    }
-    g.totalMs += r.res.metrics.totalMs;
-  }
-
-  const totalCount = results.length;
-  const totalSkipped = results.filter((r) => r.res.stage === 'prefilter_skipped').length;
-  const totalMsAll = results.reduce((a, r) => a + r.res.metrics.totalMs, 0);
-
-  console.log('\n================ 离线两级级联识别实测汇总 ================');
-  console.log(
-    `总测封面: ${totalCount} 张 | Stage-1 像素预筛直接跳过: ${totalSkipped} 张 (${((totalSkipped / totalCount) * 100).toFixed(1)}%) | 平均单张耗时: ${(totalMsAll / totalCount).toFixed(1)} ms`
-  );
-  for (const [gName, g] of Object.entries(byGroup)) {
-    console.log(
-      `- ${gName}: 共 ${g.total} 张 | 进 OCR ${g.ocrRan} 张 | 命中「白/黄/红描边+疑问句式」 ${g.matched} 张 (${((g.matched / g.total) * 100).toFixed(1)}%) | 均耗 ${(g.totalMs / g.total).toFixed(1)} ms`
-    );
-  }
-
-  const mdLines = [
-    '# V1.6 离线封面+标题联合识别（含浅柠檬奶黄双色、移除非典型“如何”设问与英文海报防串色）真实样本实测报告',
+  if (!results.length) throw new Error(`全部样本失败，首个错误为 ${failures[0]}`);
+  const labels = levels.map(l => `${l.label}（≥${l.threshold}）`);
+  if (baseline) labels.unshift(`v${versionOf(options.baseline)}`);
+  const skipped = results.filter(r => r.result.stage === 'prefilter_skipped').length;
+  const mean = results.reduce((sum, r) => sum + r.result.metrics.totalMs, 0) / results.length;
+  const missing = results.filter(({ item: { metadata: m } }) =>
+    ![m?.duration_sec, m?.view, m?.danmaku].every(Number.isFinite)
+  ).length;
+  const md = [
+    `# BiliMask v${versionOf(EXT_DIR)} 本地卡片回放`,
     '',
-    `- **评测总数**：${totalCount} 张真实 B 站 16:9 封面（480×270）`,
-    `- **Stage-1 配色描边预筛直接放行率**：${totalSkipped}/${totalCount}（**${((totalSkipped / totalCount) * 100).toFixed(1)}%** 的无关封面在 ~2ms 内直接放行，无需触发 ONNX OCR）`,
-    `- **两级级联平均单卡总耗时**：**${(totalMsAll / totalCount).toFixed(1)} ms / 张**`,
+    `有效 ${results.length}/${items.length}，失败 ${failures.length}，时长或互动数据不完整 ${missing}。`,
+    `本版图像预筛跳过 ${skipped} 张，平均特征提取用时 ${mean.toFixed(1)} ms。`,
+    '基准使用 jpeg-js 解码和当前 OCR 模型。浏览器解码、页面数据与缓存快照可能存在差异。',
     '',
-    '## 1. 分组统计',
+    '## 各组折叠数与组内占比',
     '',
-    '| 样本分组 | 封面数 | 预筛跳过 (~2ms) | 进入离线 OCR | 命中打码数 | 命中率 | 平均耗时 |',
-    '| :--- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    'block 为逐条期望折叠，block_author 为按作者抽样。allow 统计误屏。borderline 和 proxy 分组只观察命中，不计入对错。',
+    '',
+    `| 分组 | 样本数 | ${labels.join(' | ')} |`,
+    `| --- | ---: | ${labels.map(() => '---:').join(' | ')} |`,
   ];
-
-  for (const [gName, g] of Object.entries(byGroup)) {
-    mdLines.push(
-      `| \`${gName}\` | ${g.total} | ${g.prefilterSkipped} | ${g.ocrRan} | **${g.matched}** | ${((g.matched / g.total) * 100).toFixed(1)}% | ${(g.totalMs / g.total).toFixed(1)} ms |`
-    );
+  const groups = Map.groupBy(results, r => r.item.group);
+  for (const [group, rows] of groups) {
+    const counts = labels.map((_, i) => rows.filter(r => r.hits[i]).length);
+    const columns = counts.map(n => `${n}（${(n * 100 / rows.length).toFixed(1)}%）`);
+    md.push(`| ${group} | ${rows.length} | ${columns.join(' | ')} |`);
   }
-
-  mdLines.push('', '## 2. 命中「白/黄/红描边 + 疑问句式/疑问词」的封面明细', '');
-  mdLines.push('| 分组 | BV号 | UP主 | 命中变体 / 疑问触发 | 本地离线 OCR 提取封面文字 | 视频标题 | 耗时 |');
-  mdLines.push('| :--- | :--- | :--- | :--- | :--- | :--- | ---: |');
-  for (const r of results.filter((x) => x.res.matched)) {
-    const fl = r.res.flags;
-    const srcTag = fl.questionSource === 'title' ? '标题' : '封面';
-    const variantInfo = `${fl.styleVariant || '-'} / ${srcTag}:${fl.questionTrigger || '?'}`;
-    mdLines.push(
-      `| \`${r.group}\` | \`${r.bvid}\` | ${r.author} | \`${variantInfo.replace(/\|/g, '｜')}\` | **${(r.res.headlineText || r.res.ocrText).replace(/\|/g, '｜')}** | ${r.title.replace(/\|/g, '｜')} | ${r.res.metrics.totalMs} ms |`
-    );
+  console.log(md.join('\n'));
+  const clean = str => (str || '').replace(/[|\r\n]/g, ' ').replaceAll('<', '&lt;');
+  md.push('', '## 逐条核验', '', '特征依次为句式、排版、配色、复述、问答截图、短句、时长、互动和抵消。无目标句式时总分为零。带 * 的文字仅供核对预筛，未参与本版打分。', '',
+    `| 编号 | 分组 | ${labels.join(' | ')} | 本版得分 | 特征 | 封面文字 | 标题 |`,
+    `| --- | --- | ${labels.map(() => '---').join(' | ')} | ---: | --- | --- | --- |`);
+  for (const { item, result, hits, ocrText, checkSkipped } of results) {
+    const bd = result.flags.scoreBreakdown;
+    const scores = [bd.hook, bd.layout, bd.palette, bd.echo, bd.panel, bd.brevity, bd.duration, bd.engagement, bd.relief];
+    md.push(`| ${item.id} | ${item.group} | ${hits.map(v => v ? '折叠' : '放行').join(' | ')} | ${result.flags.score} | ${scores.join('/')} | ${checkSkipped ? '* ' : ''}${clean(ocrText)} | ${clean(item.title_snapshot)} |`);
   }
-
-  mdLines.push('', '## 3. 前 18 条手选样本离线 OCR 封面文字提取逐条核验', '');
-  mdLines.push('| 样本ID | 极性 | BV号 | 规则命中 | 五项指标 `[白/黄/红/描边/问]` | 离线 PP-OCRv4 提取封面文字 |');
-  mdLines.push('| :--- | :--- | :--- | :--- | :--- | :--- |');
-  for (const r of results.filter((x) => x.group.endsWith('_handpicked'))) {
-    const fl = r.res.flags;
-    const strokeLabel = fl.hasRedStroke ? '红边✓' : fl.hasBlackStroke ? '黑边✓' : '边✗';
-    const qOk = Boolean(fl.hasQuestionIntent ?? fl.endsWithQuestion);
-    const qLabel = fl.questionSource === 'title' ? '题' : '问';
-    const tag = `白${fl.hasWhiteText ? '✓' : '✗'} 黄${fl.hasYellowText ? '✓' : '✗'} 红${fl.hasRedText ? '✓' : '✗'} ${strokeLabel} ${qLabel}${qOk ? '✓' : '✗'}`;
-    mdLines.push(
-      `| ${r.id} | ${r.group.split('_')[0]} | \`${r.bvid}\` | ${r.res.matched ? '**命中**' : '未命中'} | ${tag} | ${(r.fullOcrText || '(无封面文字)').replace(/\|/g, '｜')} |`
-    );
+  if (failures.length) {
+    md.push('', '## 未计入分母的失败样本', '', ...failures.map(f => '- ' + clean(f)));
+    process.exitCode = 1;
   }
-
-  fs.writeFileSync(REPORT_PATH, mdLines.join('\n') + '\n', 'utf8');
-  console.log(`\n[OK] 详细评测报告已写入: ${path.relative(REPO_ROOT, REPORT_PATH)}`);
+  fs.writeFileSync(REPORT_PATH, md.join('\n') + '\n', 'utf8');
+  console.log(`[报告] ${path.relative(REPO_ROOT, REPORT_PATH)}`);
 }
 
-main().catch((err) => {
+main().catch(err => {
   console.error(err);
-  process.exit(1);
+  process.exitCode = 1;
 });

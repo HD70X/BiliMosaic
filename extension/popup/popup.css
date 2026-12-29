@@ -1,4 +1,4 @@
-/* BiliMask V1.6 — 双主题弹窗样式（暗色沿用深邃蓝黑风格 / 浅色对齐哔哩哔哩原生网页风格） */
+/* BiliMask 双主题弹窗样式 */
 
 :root,
 :root[data-theme="dark"] {
@@ -390,6 +390,70 @@ body {
   font-weight: 600;
   color: var(--text-strong);
   cursor: pointer;
+}
+
+.filter-setting {
+  margin-top: 8px;
+}
+
+.filter-setting .setting-title {
+  cursor: default;
+}
+
+.level-picker {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--seg-track-bg);
+  border: 1px solid var(--seg-track-border);
+}
+
+.level-picker label {
+  position: relative;
+  cursor: pointer;
+}
+
+.level-picker input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.level-picker span {
+  display: block;
+  border-radius: 6px;
+  padding: 4px 14px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.level-picker label:hover span {
+  color: var(--text-strong);
+}
+
+.level-picker input:checked + span {
+  background: var(--seg-active-bg);
+  box-shadow: var(--seg-active-shadow);
+  font-weight: 600;
+  color: var(--tag-hook-text);
+}
+
+.level-picker input:focus-visible + span {
+  outline: 2px solid var(--brand-blue);
+}
+
+#level-hint {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 16px;
+  min-height: 16px;
 }
 
 /* 主开关实时运行状态胶囊 */

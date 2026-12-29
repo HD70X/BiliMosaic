@@ -1,9 +1,9 @@
 {
   "name": "bilimask-extension",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
-  "description": "BiliMask — Bilibili 模板封面与低质视频本地离线可逆打码插件（V1.7.0）",
+  "description": "BiliMask — Bilibili 内容风格偏好与本地可逆折叠扩展（V1.7.1）",
   "scripts": {
     "sync": "python3 ../tools/sync_extension_assets.py",
     "test": "node --test ../tools/test_extension_runtime.mjs ../tools/test_cover_download.mjs",
