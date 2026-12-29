@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="286" viewBox="0 0 960 286" fill="none" role="img" aria-label="三档屏蔽档位：轻度、中等（默认）、全量，切换即时生效">
+  <defs>
+    <linearGradient id="lvBg" x1="0" y1="0" x2="960" y2="286" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0F19"/>
+      <stop offset="100%" stop-color="#131A2B"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="956" height="282" rx="16" fill="url(#lvBg)" stroke="#28354E" stroke-width="2"/>
+
+  <!-- Header + Simulated Segmented Control on Top-Right -->
+  <text x="36" y="42" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="18.5" font-weight="800">三档「屏蔽档位」按需切换（评分只算一次，切档即时刷新页面卡片）</text>
+
+  <!-- Simulated Popup Segmented Switch -->
+  <g transform="translate(724, 18)">
+    <rect x="0" y="0" width="200" height="32" rx="8" fill="#151C2C" stroke="#334155"/>
+    <text x="34" y="20.5" text-anchor="middle" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600">轻度</text>
+    <rect x="67" y="3" width="66" height="26" rx="6" fill="#FB7299" fill-opacity="0.24" stroke="#FB7299" stroke-opacity="0.8"/>
+    <text x="100" y="20.5" text-anchor="middle" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700">中等</text>
+    <text x="166" y="20.5" text-anchor="middle" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600">全量</text>
+  </g>
+
+  <!-- TIER 1: LIGHT -->
+  <g transform="translate(36, 68)">
+    <rect x="0" y="0" width="276" height="186" rx="14" fill="#141C2E" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="20" y="18" width="68" height="26" rx="13" fill="#34D399" fill-opacity="0.16" stroke="#34D399" stroke-opacity="0.6"/>
+    <text x="54" y="35.5" text-anchor="middle" fill="#6EE7B7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800">轻度</text>
+    <text x="100" y="36" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600">高门槛 · 严防误屏</text>
+
+    <!-- Visual Meter Bar (1/3 active) -->
+    <rect x="20" y="60" width="236" height="10" rx="5" fill="#0B101B"/>
+    <rect x="20" y="60" width="76" height="10" rx="5" fill="#34D399"/>
+
+    <text x="20" y="98" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600">只折叠多项特征都很明显的卡片</text>
+    <text x="20" y="124" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12">适合更在意保留实况、常规科普与</text>
+    <text x="20" y="144" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12">综合讨论视频的保守过滤偏好</text>
+  </g>
+
+  <!-- TIER 2: MEDIUM (DEFAULT) -->
+  <g transform="translate(342, 68)">
+    <rect x="0" y="0" width="276" height="186" rx="14" fill="#1A182D" stroke="#FB7299" stroke-opacity="0.85" stroke-width="1.8"/>
+    <rect x="20" y="18" width="106" height="26" rx="13" fill="#FB7299" fill-opacity="0.22" stroke="#FB7299" stroke-opacity="0.8"/>
+    <text x="73" y="35.5" text-anchor="middle" fill="#F9A8D4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800">中等 · 默认</text>
+    <text x="138" y="36" fill="#FDE047" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700">日常均衡推荐</text>
+
+    <!-- Visual Meter Bar (2/3 active) -->
+    <rect x="20" y="60" width="236" height="10" rx="5" fill="#0B101B"/>
+    <rect x="20" y="60" width="156" height="10" rx="5" fill="#FB7299"/>
+
+    <text x="20" y="98" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600">综合句式、大字排版与图文复述</text>
+    <text x="20" y="124" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12">在清理典型悬念问答、问答截图与</text>
+    <text x="20" y="144" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12">减少正常创作误屏之间取得平衡</text>
+  </g>
+
+  <!-- TIER 3: FULL -->
+  <g transform="translate(648, 68)">
+    <rect x="0" y="0" width="276" height="186" rx="14" fill="#141C2E" stroke="#FACC15" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="20" y="18" width="68" height="26" rx="13" fill="#FACC15" fill-opacity="0.16" stroke="#FACC15" stroke-opacity="0.6"/>
+    <text x="54" y="35.5" text-anchor="middle" fill="#FDE047" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800">全量</text>
+    <text x="100" y="36" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600">低门槛 · 广覆盖</text>
+
+    <!-- Visual Meter Bar (3/3 active) -->
+    <rect x="20" y="60" width="236" height="10" rx="5" fill="#0B101B"/>
+    <rect x="20" y="60" width="236" height="10" rx="5" fill="#FACC15"/>
+
+    <text x="20" y="98" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600">连较弱的疑似模板信号也一并折叠</text>
+    <text x="20" y="124" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12">覆盖范围最宽，但制作精细的正常</text>
+    <text x="20" y="144" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12">科普或实测设问视频也可能被折叠</text>
+  </g>
+</svg>
