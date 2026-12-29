@@ -1,0 +1,4 @@
+# 自动识别文本文件并统一换行符
+* text=auto
+*.sh text eol=lf
+.githooks/* text eol=lf

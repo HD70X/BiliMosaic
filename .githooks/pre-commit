@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# BiliMask 本地提交前置门禁（启用方式：git config core.hooksPath .githooks）
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+python3 "$REPO_ROOT/tools/check_repo_hygiene.py" --staged
+python3 "$REPO_ROOT/tools/validate_samples.py" "$REPO_ROOT/assets/samples/samples.example.json" >/dev/null

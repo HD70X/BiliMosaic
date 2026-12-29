@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="28" viewBox="0 0 960 28" fill="none" role="img" aria-label="BiliMask Pixel Mosaic Divider">
+  <!-- Left & Right subtle dashed guide lines (visible on both GitHub Light & Dark themes) -->
+  <line x1="24" y1="14" x2="368" y2="14" stroke="#64748B" stroke-opacity="0.32" stroke-width="1.5" stroke-dasharray="4 6"/>
+  <line x1="592" y1="14" x2="936" y2="14" stroke="#64748B" stroke-opacity="0.32" stroke-width="1.5" stroke-dasharray="4 6"/>
+
+  <!-- Left fading pixel cluster -->
+  <rect x="380" y="10" width="8" height="8" rx="1.5" fill="#64748B" fill-opacity="0.4"/>
+  <rect x="394" y="6" width="8" height="8" rx="1.5" fill="#38BDF8" fill-opacity="0.65"/>
+  <rect x="394" y="14" width="8" height="8" rx="1.5" fill="#64748B" fill-opacity="0.55"/>
+  <rect x="408" y="10" width="8" height="8" rx="1.5" fill="#FACC15" fill-opacity="0.8"/>
+  <rect x="422" y="6" width="8" height="8" rx="1.5" fill="#FB7299" fill-opacity="0.78"/>
+  <rect x="422" y="14" width="8" height="8" rx="1.5" fill="#34D399" fill-opacity="0.72"/>
+  <rect x="436" y="10" width="8" height="8" rx="1.5" fill="#38BDF8" fill-opacity="0.9"/>
+
+  <!-- Center mini Pixel-TV mosaic emblem -->
+  <g transform="translate(458, 2)">
+    <!-- Antennas -->
+    <rect x="11" y="0" width="3" height="3" fill="#FB7299"/>
+    <rect x="14" y="3" width="3" height="3" fill="#FB7299"/>
+    <rect x="30" y="0" width="3" height="3" fill="#FB7299"/>
+    <rect x="27" y="3" width="3" height="3" fill="#FB7299"/>
+    <!-- TV Outer Frame -->
+    <rect x="4" y="6" width="36" height="18" rx="3" fill="#FB7299" stroke="#334155" stroke-width="1.5"/>
+    <!-- Mosaic Screen -->
+    <rect x="8" y="9" width="7" height="6" fill="#38BDF8"/>
+    <rect x="15" y="9" width="7" height="6" fill="#FACC15"/>
+    <rect x="22" y="9" width="7" height="6" fill="#F8FAFC"/>
+    <rect x="29" y="9" width="7" height="6" fill="#475569"/>
+    <rect x="8" y="15" width="7" height="6" fill="#475569"/>
+    <rect x="15" y="15" width="7" height="6" fill="#FB7299"/>
+    <rect x="22" y="15" width="7" height="6" fill="#34D399"/>
+    <rect x="29" y="15" width="7" height="6" fill="#FACC15"/>
+  </g>
+
+  <!-- Right fading pixel cluster -->
+  <rect x="516" y="10" width="8" height="8" rx="1.5" fill="#FB7299" fill-opacity="0.9"/>
+  <rect x="530" y="6" width="8" height="8" rx="1.5" fill="#FACC15" fill-opacity="0.8"/>
+  <rect x="530" y="14" width="8" height="8" rx="1.5" fill="#38BDF8" fill-opacity="0.72"/>
+  <rect x="544" y="10" width="8" height="8" rx="1.5" fill="#34D399" fill-opacity="0.78"/>
+  <rect x="558" y="6" width="8" height="8" rx="1.5" fill="#64748B" fill-opacity="0.55"/>
+  <rect x="558" y="14" width="8" height="8" rx="1.5" fill="#FB7299" fill-opacity="0.65"/>
+  <rect x="572" y="10" width="8" height="8" rx="1.5" fill="#64748B" fill-opacity="0.4"/>
+</svg>

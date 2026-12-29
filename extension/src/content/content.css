@@ -1,0 +1,257 @@
+/* BiliMask — 缩略图与标题可逆马赛克遮罩、展开态操作组及标签化调试角标样式 */
+
+.blibli-cf-cover-host {
+  position: relative !important;
+}
+
+/* 命中卡片的标题模糊（仅在未切换为“查看内容”时模糊） */
+.blibli-cf-masked:not(.blibli-cf-revealed) .blibli-cf-title-target {
+  filter: blur(5.5px) !important;
+  opacity: 0.52 !important;
+  transition: filter 0.18s ease, opacity 0.18s ease;
+  user-select: none;
+}
+
+.blibli-cf-masked.blibli-cf-revealed .blibli-cf-title-target {
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+/* 缩略图马赛克/毛玻璃遮罩层 */
+.blibli-cf-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  box-sizing: border-box;
+  border-radius: inherit;
+  background-color: rgba(18, 22, 32, 0.72);
+  background-image:
+    repeating-conic-gradient(
+      rgba(255, 255, 255, 0.045) 0% 25%,
+      rgba(0, 0, 0, 0.045) 0% 50%
+    );
+  background-size: 16px 16px;
+  backdrop-filter: blur(15px) saturate(0.55);
+  -webkit-backdrop-filter: blur(15px) saturate(0.55);
+  color: #f4f6fb;
+  text-align: center;
+  cursor: pointer;
+  transition: opacity 0.18s ease;
+}
+
+.blibli-cf-masked.blibli-cf-revealed .blibli-cf-shield {
+  display: none !important;
+}
+
+.blibli-cf-shield-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(255, 212, 59, 0.16);
+  border: 1px solid rgba(255, 212, 59, 0.45);
+  color: #ffe066;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.4px;
+  pointer-events: none;
+}
+
+.blibli-cf-shield-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.blibli-cf-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(30, 36, 50, 0.88);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.blibli-cf-btn:hover {
+  background: rgba(251, 114, 153, 0.9);
+  border-color: rgba(251, 114, 153, 1);
+}
+
+.blibli-cf-btn--secondary {
+  background: rgba(255, 255, 255, 0.1);
+  color: #dbe0ec;
+}
+
+.blibli-cf-btn--secondary:hover {
+  background: rgba(56, 189, 248, 0.85);
+  border-color: rgba(56, 189, 248, 1);
+  color: #ffffff;
+}
+
+/* 切换为“查看内容”后：右下角同时提供“重新折叠”与“豁免此 UP”两个操作胶囊，不阻挡主画面点击跳转 */
+.blibli-cf-revealed-actions {
+  display: none;
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 31;
+  align-items: center;
+  gap: 5px;
+}
+
+.blibli-cf-masked.blibli-cf-revealed .blibli-cf-revealed-actions {
+  display: inline-flex;
+}
+
+.blibli-cf-pill-btn {
+  appearance: none;
+  padding: 3.5px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 19, 29, 0.86);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.blibli-cf-pill-btn:hover {
+  background: rgba(251, 114, 153, 0.92);
+  border-color: rgba(251, 114, 153, 1);
+  color: #ffffff;
+}
+
+.blibli-cf-pill-btn--exempt {
+  border-color: rgba(148, 163, 184, 0.36);
+  color: #e2e8f0;
+}
+
+.blibli-cf-pill-btn--exempt:hover {
+  background: rgba(56, 189, 248, 0.88);
+  border-color: rgba(56, 189, 248, 1);
+  color: #ffffff;
+}
+
+/* 调试透视角标（开启调试模式时展示每张封面的彩色/黑色屏蔽标准标签与 OCR 文本） */
+.blibli-cf-debug-badge {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 4px;
+  z-index: 32;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(13, 17, 26, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-size: 10.5px;
+  line-height: 1.35;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+
+.blibli-cf-debug-badge--hit {
+  border-color: rgba(251, 114, 153, 0.85);
+  background: rgba(36, 14, 26, 0.92);
+}
+
+.blibli-cf-debug-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.blibli-cf-debug-chips {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+/* 屏蔽标准胶囊标签：未激活黑色，激活分项高对比彩色 */
+.blibli-cf-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+}
+
+.blibli-cf-chip--inactive {
+  background: #07090e;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #525e70;
+}
+
+.blibli-cf-chip--white {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #7dd3fc;
+}
+
+.blibli-cf-chip--yellow {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: rgba(250, 204, 21, 0.8);
+  color: #fde047;
+}
+
+.blibli-cf-chip--red {
+  background: rgba(248, 113, 113, 0.26);
+  border-color: rgba(248, 113, 113, 0.82);
+  color: #fca5a5;
+}
+
+.blibli-cf-chip--stroke {
+  background: rgba(52, 211, 153, 0.24);
+  border-color: rgba(52, 211, 153, 0.8);
+  color: #6ee7b7;
+}
+
+.blibli-cf-chip--hook {
+  background: rgba(251, 114, 153, 0.28);
+  border-color: rgba(251, 114, 153, 0.85);
+  color: #f9a8d4;
+}
+
+.blibli-cf-debug-ms {
+  font-size: 9.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.blibli-cf-debug-ocr {
+  margin-top: 3px;
+  color: #f8fafc;
+  font-size: 10.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}

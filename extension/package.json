@@ -1,0 +1,19 @@
+{
+  "name": "bilimask-extension",
+  "version": "1.7.0",
+  "private": true,
+  "type": "module",
+  "description": "BiliMask — Bilibili 模板封面与低质视频本地离线可逆打码插件（V1.7.0）",
+  "scripts": {
+    "sync": "python3 ../tools/sync_extension_assets.py",
+    "test": "node --test ../tools/test_extension_runtime.mjs ../tools/test_cover_download.mjs",
+    "test:samples": "node ../tools/benchmark_cover_ocr.mjs",
+    "pack": "python3 ../tools/package_extension.py"
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.21.0"
+  },
+  "devDependencies": {
+    "jpeg-js": "^0.4.4"
+  }
+}

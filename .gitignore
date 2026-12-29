@@ -1,0 +1,80 @@
+# 本地临时沙盒与个人开发过程笔记（生成候选、AI 调试草稿/截图、本地构建包、进度板与内部复测记录）
+/tmp/
+/docs/local/
+/AGENTS.local.md
+
+# 本地私有明文样本库（严禁将含明文 UID / UP 主昵称 / BV 号的黑名单推入公开仓，仅跟踪 samples.example.json）
+/assets/samples/samples.json
+/assets/samples/*.local.json
+/assets/samples/*.private.json
+
+# 外部只读参考资料（竞品拆解、网页抓包、参考媒体等禁入公开仓与构建，仅保留目录占位）
+/references/*
+!/references/.gitkeep
+!/references/README.md
+
+# 浏览器扩展私钥、签名包与网络抓包文件（防私钥及含登录态 Cookie 的 HAR 泄露）
+*.pem
+*.key
+*.pfx
+*.p12
+*.crx
+*.zip
+*.har
+
+# 本地环境变量、私有凭据与本地数据库（含后续 V2 服务端预留）
+.env
+.env.*
+!.env.example
+!.env.*.example
+*credentials*.json
+*secret*.json
+*.sqlite
+*.sqlite3
+*.db
+
+# 操作系统、macOS 资源派生文件与编辑器配置
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Desktop.ini
+*.swp
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# AI 辅助工具本地会话与配置目录（AGENTS.md 作为仓库协作规范正常跟踪）
+.claude/
+.cursor/
+.codex/
+.gemini/
+.agent/
+.aider*
+CLAUDE.local.md
+
+# Python 脚本环境与字节码缓存（tools/、后续 server/ 等）
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Web 通用依赖、日志与测试覆盖率缓存
+node_modules/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# 宿主工程同步与构建产物（由 assets/ 与 node_modules 单向同步生成）
+/extension/vendor/
+/extension/dist/

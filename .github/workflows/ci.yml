@@ -1,0 +1,92 @@
+name: CI & Extension Package
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Hygiene, Unit Tests & Whitelist Package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install extension dependencies
+        run: npm --prefix extension ci
+
+      - name: Sync extension assets and license notices
+        run: python3 tools/sync_extension_assets.py
+
+      - name: Run repository hygiene, version & SHA-256 notice checks
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            python3 tools/check_repo_hygiene.py --tracked --check-tag "$REF_NAME"
+          else
+            python3 tools/check_repo_hygiene.py --tracked
+          fi
+
+      - name: Validate public sample vocabulary template
+        run: python3 tools/validate_samples.py assets/samples/samples.example.json
+
+      - name: Run extension unit & packaging whitelist tests
+        run: npm --prefix extension test
+
+      - name: Build and verify extension ZIP archive
+        run: python3 tools/package_extension.py
+
+      - name: Upload verified extension ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bilimask-extension-zip
+          path: tmp/builds/bilimask-v*.zip
+          if-no-files-found: error
+
+  release:
+    name: Attach Extension ZIP to GitHub Release
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified extension ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: bilimask-extension-zip
+          path: dist-release
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ZIP_FILE="dist-release/bilimask-${TAG}.zip"
+          test -f "$ZIP_FILE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_FILE" --clobber
+          else
+            gh release create "$TAG" "$ZIP_FILE" --title "BiliMask ${TAG}" --generate-notes
+          fi

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="250" viewBox="0 0 960 250" fill="none" role="img" aria-label="2.0 解决的目标：表面像正常教程、点进去才发现是敷衍带货的隐蔽软广">
+  <defs>
+    <linearGradient id="v2WhyBg" x1="0" y1="0" x2="960" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0F19"/>
+      <stop offset="100%" stop-color="#16152A"/>
+    </linearGradient>
+    <marker id="arrWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#FACC15"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="956" height="246" rx="16" fill="url(#v2WhyBg)" stroke="#312E59" stroke-width="2"/>
+  <text x="36" y="40" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="18.5" font-weight="800">2.0 想多解决什么问题？—— 封面很正常、点进去才识破的「隐蔽伪干货」</text>
+
+  <!-- LEFT: Looks like a normal tutorial on the feed -->
+  <g transform="translate(36, 66)">
+    <rect x="0" y="0" width="380" height="154" rx="14" fill="#141C2E" stroke="#334155" stroke-width="1.5"/>
+    <rect x="20" y="22" width="126" height="82" rx="8" fill="#1D283A"/>
+    <polygon points="75,51 75,75 97,63" fill="#7DD3FC" fill-opacity="0.8"/>
+    <text x="164" y="48" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700">在列表页：看着像正经教程</text>
+    <text x="164" y="76" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5">封面素雅，标题写着「经验分享」</text>
+    <text x="164" y="98" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5">单看表面特征无法与真干货区分</text>
+    <text x="190" y="134" text-anchor="middle" fill="#7DD3FC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600">（为保护真教程，V1 不会盲目拦截它）</text>
+  </g>
+
+  <!-- Center Arrow -->
+  <line x1="428" y1="143" x2="530" y2="143" stroke="#FACC15" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#arrWarn)"/>
+  <text x="479" y="128" text-anchor="middle" fill="#FDE047" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700">点进播放页才发现</text>
+
+  <!-- RIGHT: Exposed inside playback page -->
+  <g transform="translate(544, 66)">
+    <rect x="0" y="0" width="380" height="154" rx="14" fill="#1E1629" stroke="#FACC15" stroke-opacity="0.6" stroke-width="1.5"/>
+    <circle cx="68" cy="64" r="30" fill="#FACC15" fill-opacity="0.15" stroke="#FACC15" stroke-opacity="0.5"/>
+    <text x="68" y="73" text-anchor="middle" fill="#FDE047" font-family="sans-serif" font-size="26" font-weight="800">!</text>
+    <text x="122" y="48" fill="#FDE047" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700">在播放页：原来是流水线软广</text>
+    <text x="122" y="76" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5">内容敷衍水时长，置顶评论暗中带货</text>
+    <text x="122" y="98" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5">点开主页全是同一套话术的矩阵投稿</text>
+    <text x="190" y="134" text-anchor="middle" fill="#F9A8D4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600">→ 需要跨用户的「共享排雷机制」来补位</text>
+  </g>
+</svg>

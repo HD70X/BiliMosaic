@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-29",
+  "tag_vocabulary": {
+    "subtypes": {
+      "pseudo-science": {
+        "label": "嚼烂/易错伪科普",
+        "provisional_group": "低质科普与洗稿资讯",
+        "description": "常以疑问句起手，复读浅薄常识且易出事实错误的流水线科普水视频"
+      },
+      "clickbait-news": {
+        "label": "震惊体/洗稿资讯",
+        "provisional_group": "低质科普与洗稿资讯",
+        "description": "夸张标题党、东拼西凑复读热点但无实质信息量的营销号资讯"
+      },
+      "disguised-soft-ad": {
+        "label": "伪科普/伪教程暗广",
+        "provisional_group": "伪干货软广与引流",
+        "description": "无平台官方广告标识，伪装成干货科普或技术答疑，短小敷衍，实为推销特定产品/工具/课程"
+      },
+      "traffic-bait-clip": {
+        "label": "诱导引流切片",
+        "provisional_group": "伪干货软广与引流",
+        "description": "内容空洞残缺，旨在诱导私信、加群、关注领资料或跳转外部渠道的引流水视频"
+      },
+      "vanished-up-chronicle": {
+        "label": "消失的UP/考古流水账",
+        "provisional_group": "模板化盘点与百科水视频",
+        "description": "套用固定模板批量盘点停更、过气博主或互联网旧闻的流水账视频"
+      },
+      "meme-encyclopedia": {
+        "label": "梗百科/烂梗复读",
+        "provisional_group": "模板化盘点与百科水视频",
+        "description": "照本宣科解释网络热梗、低创拼贴的水时长百科视频"
+      },
+      "template-recap": {
+        "label": "流水线影视/故事解说",
+        "provisional_group": "模板化盘点与百科水视频",
+        "description": "高度模板化配音与文案的快餐影视解说、小说推文或沙雕动画水视频"
+      },
+      "fragmented-trivia": {
+        "label": "碎片化冷知识/短平快杂谈",
+        "provisional_group": "碎片化短平快内容",
+        "description": "非造假或伪科普，但篇幅短小、缺乏完整背景脉络，偏向短视频消遣的碎片化知识/趣闻（与伪科普区分，供网页端按需单独开关以防误伤）"
+      },
+      "reposted-clip": {
+        "label": "搬运切片/猎奇片段",
+        "provisional_group": "碎片化短平快内容",
+        "description": "无原创信息增量，搬运、切片或猎奇向的短平快片段（区别于诱导私信加群的引流切片）"
+      },
+      "low-effort-what-if": {
+        "label": "低质脑洞/架空推演",
+        "provisional_group": "低质虚构与脑洞推演",
+        "description": "以“如果……穿越/对打”等猎奇假设起手、缺乏严谨推演与叙事价值的低质虚构/AI 脑洞水视频"
+      },
+      "comparison-bait": {
+        "label": "对比拉踩/引战对比",
+        "provisional_group": "模板化盘点与百科水视频",
+        "description": "以“A VS B”拉踩对比为固定模板、缺乏实质测评或事实依据的低质对比水视频"
+      }
+    },
+    "features": {
+      "question-hook": "疑问句/如何起手引流标题",
+      "short-bait": "时长短小敷衍（干货不足）",
+      "product-pitch": "正片或评论区夹带特定产品/工具/课程/账号与Token代充推销",
+      "model-shortcut-hype": "以具体模型型号搭配极短时间、一步直出或零门槛方式作为吸睛噱头",
+      "normal-looking-cover": "封面与标题伪装正常，列表页难以直接察觉",
+      "exaggerated-cover": "典型营销号夸张大字/震惊封面画风",
+      "rehashed-common-sense": "嚼烂过的浅薄常识或洗稿复读",
+      "factual-errors": "存在明显事实错误或胡编乱造",
+      "template-series": "高度套路化的固定栏目/矩阵命名模板",
+      "low-effort-ai": "低质粗制的 AI 生成文案/配音/画面（仅作辅助特征，不单独作为屏蔽依据）",
+      "lacks-context": "篇幅短小碎片化，缺乏完整背景脉络",
+      "over-entertained": "过度娱乐化/玩梗乐子化，稀释知识信息密度"
+    }
+  },
+  "items": []
+}

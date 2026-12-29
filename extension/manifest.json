@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "BiliMask — B站低质视频与模板封面打码器",
+  "short_name": "BiliMask",
+  "version": "1.7.0",
+  "description": "纯本地离线多维识别 B 站首页推荐与搜索结果中的模板化设问/断言封面标题（联合弹性强调色、时长与互动密度，区分争议直陈并豁免平台官方广告）。",
+  "icons": {
+    "16": "vendor/icons/icon-16.png",
+    "32": "vendor/icons/icon-32.png",
+    "48": "vendor/icons/icon-48.png",
+    "128": "vendor/icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "BiliMask — 设置与屏蔽统计",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "vendor/icons/icon-16.png",
+      "32": "vendor/icons/icon-32.png",
+      "48": "vendor/icons/icon-48.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "*://www.bilibili.com/*",
+    "*://search.bilibili.com/*",
+    "*://*.hdslb.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://www.bilibili.com/*",
+        "*://search.bilibili.com/*"
+      ],
+      "css": [
+        "src/content/content.css"
+      ],
+      "js": [
+        "src/core/cover_url.js",
+        "src/content/selectors.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  }
+}

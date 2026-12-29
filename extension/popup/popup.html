@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>BiliMask</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <img class="brand-icon" src="../vendor/icons/icon-32.png" alt="BiliMask" width="24" height="24" />
+        <h1>BiliMask <span class="badge-v">V1.7.0</span></h1>
+      </div>
+
+      <div class="theme-switcher" id="theme-switcher" role="radiogroup" aria-label="界面配色主题">
+        <button type="button" class="theme-btn" data-theme-mode="system" role="radio" aria-checked="true" title="跟随系统外观">
+          <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M8 2.4A5.6 5.6 0 0 1 8 13.6Z" fill="currentColor" />
+          </svg>
+          <span>自动</span>
+        </button>
+        <button type="button" class="theme-btn" data-theme-mode="light" role="radio" aria-checked="false" title="浅色主题（哔哩哔哩风格）">
+          <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+            <circle cx="8" cy="8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M8 1.4v1.8M8 12.8v1.8M1.4 8h1.8M12.8 8h1.8M3.3 3.3l1.3 1.3M11.4 11.4l1.3 1.3M12.7 3.3l-1.3 1.3M4.6 11.4l-1.3 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+          <span>浅色</span>
+        </button>
+        <button type="button" class="theme-btn" data-theme-mode="dark" role="radio" aria-checked="false" title="暗色主题">
+          <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+            <path d="M12.9 10.2A5.5 5.5 0 0 1 5.8 3.1a5.6 5.6 0 1 0 7.1 7.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+          </svg>
+          <span>暗色</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="card" id="main-card">
+      <div class="setting-row has-tip-row">
+        <div class="title-with-tip">
+          <label class="setting-title" for="toggle-enabled">启用自动屏蔽</label>
+          <span class="status-pill" id="status-pill">已启用</span>
+          <button type="button" class="help-trigger" aria-label="查看自动屏蔽说明">?</button>
+          <div class="help-popover" role="tooltip">
+            在 B 站首页推荐与搜索结果页，通过本地 OCR 与四层多维推理（设问钩子 vs 争议直陈、弹性强调色/纯白大字贴片、时长与弹幕互动密度）自动对模板化低质内容打码遮罩（硬性豁免平台官方广告）。
+          </div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="toggle-enabled" />
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-head has-tip-row">
+        <div class="title-with-tip">
+          <h2>屏蔽统计</h2>
+          <button type="button" class="help-trigger" aria-label="查看屏蔽统计说明">?</button>
+          <div class="help-popover" role="tooltip">
+            同一视频的同一封面在缓存有效期内只计一次。实际添加遮罩才计入屏蔽数，白名单及暂停时放行的内容不计入。
+          </div>
+        </div>
+
+        <div class="reset-actions">
+          <button type="button" id="btn-reset-trigger" class="link-btn">重置数据</button>
+          <div class="reset-confirm-bar" id="reset-confirm" hidden>
+            <button type="button" id="btn-clear-cache-only" class="mini-btn" title="仅清空已缓存的封面识别结果，保留统计计数">清缓存</button>
+            <button type="button" id="btn-clear-all" class="mini-btn mini-btn--danger" title="清空缓存和统计，保留白名单及设置">全重置</button>
+            <button type="button" id="btn-reset-cancel" class="mini-btn mini-btn--ghost">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-grid stats-grid--main">
+        <div class="stat-box">
+          <span class="stat-num" id="stat-scanned">0</span>
+          <span class="stat-label">已扫描封面</span>
+        </div>
+        <div class="stat-box stat-box--accent">
+          <div class="stat-num-row">
+            <span class="stat-num" id="stat-matched">0</span>
+            <span class="stat-rate-badge" id="stat-rate" title="实际屏蔽占已扫描封面的比例">0%</span>
+          </div>
+          <span class="stat-label">已屏蔽内容</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="exempt-section">
+      <div class="section-head section-head--tight has-tip-row has-tip-row--up" id="exempt-head">
+        <div class="title-with-tip">
+          <h2>本地豁免白名单</h2>
+          <button type="button" class="help-trigger" aria-label="查看白名单说明">?</button>
+          <div class="help-popover" role="tooltip">
+            在视频卡片点击“豁免此 UP”后记录于此，不再自动打码；点击右侧“移除”即可恢复自动识别。
+          </div>
+        </div>
+        <span class="count-pill" id="exempt-count-label">0 项</span>
+      </div>
+      <p class="empty-tip empty-tip--inline" id="exempt-empty">暂无豁免项，可在屏蔽卡片上点击“豁免此 UP”添加</p>
+      <ul class="exempt-list" id="exempt-list" hidden></ul>
+    </section>
+
+    <details class="card debug-drawer" id="debug-drawer">
+      <summary class="debug-summary has-tip-row has-tip-row--up">
+        <div class="title-with-tip">
+          <span class="chevron" aria-hidden="true">▸</span>
+          <span class="debug-summary-title">调试分栏</span>
+          <span class="help-trigger" tabindex="0" role="button" aria-label="查看调试分栏说明">?</span>
+          <div class="help-popover" role="tooltip">
+            查看离线识别流水线细分计数、开启页面封面实时透视角标，以及按彩色标签检视每张封面的屏蔽标准命中明细。
+          </div>
+        </div>
+        <div class="debug-summary-right">
+          <span class="debug-active-pill" id="debug-active-pill" hidden>透视角标已开</span>
+          <span class="muted" id="cache-count-label">缓存 0 条</span>
+        </div>
+      </summary>
+
+      <div class="debug-body">
+        <div class="divider"></div>
+
+        <div class="setting-row has-tip-row">
+          <div class="title-with-tip">
+            <label class="setting-title" for="toggle-debug">开启调试透视角标</label>
+            <button type="button" class="help-trigger" aria-label="查看调试透视角标说明">?</button>
+            <div class="help-popover" role="tooltip">
+              在页面每张视频封面顶部显示本地 OCR 提取文字与屏蔽标准标签（彩色=激活命中，灰/黑暗底=未激活）。
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-debug" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="section-head">
+          <h2>识别流水线明细</h2>
+        </div>
+        <div class="stats-grid stats-grid--pipeline">
+          <div class="stat-box stat-box--compact">
+            <span class="stat-num" id="stat-debug-scanned">0</span>
+            <span class="stat-label">总扫描</span>
+          </div>
+          <div class="stat-box stat-box--compact">
+            <span class="stat-num" id="stat-prefilter">0</span>
+            <span class="stat-label">预筛放行</span>
+          </div>
+          <div class="stat-box stat-box--compact">
+            <span class="stat-num" id="stat-ocr">0</span>
+            <span class="stat-label">OCR 校验</span>
+          </div>
+          <div class="stat-box stat-box--compact stat-box--accent">
+            <span class="stat-num" id="stat-debug-matched">0</span>
+            <span class="stat-label">实际屏蔽</span>
+          </div>
+        </div>
+        <p class="empty-tip" id="transfer-report" hidden></p>
+
+        <div class="divider"></div>
+
+        <div class="section-head has-tip-row has-tip-row--up">
+          <div class="title-with-tip">
+            <h2>最近识别记录</h2>
+            <button type="button" class="help-trigger" aria-label="查看屏蔽标准标签说明">?</button>
+            <div class="help-popover" role="tooltip">
+              每项屏蔽标准以独立标签展示：彩色高亮代表该项特征已激活，暗灰底代表未激活（规则命中后仍会检查主开关和白名单）。
+            </div>
+          </div>
+        </div>
+        <ul class="recent-list" id="recent-list">
+          <li class="empty-tip">打开 B 站首页或搜索结果页即可开始本地识别</li>
+        </ul>
+      </div>
+    </details>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
