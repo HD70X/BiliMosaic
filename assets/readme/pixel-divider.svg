@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="28" viewBox="0 0 960 28" fill="none" role="img" aria-label="BiliMask Pixel Mosaic Divider">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="28" viewBox="0 0 960 28" fill="none" role="img" aria-label="BiliMosaic Pixel Mosaic Divider">
   <!-- Left & Right subtle dashed guide lines (visible on both GitHub Light & Dark themes) -->
   <line x1="24" y1="14" x2="368" y2="14" stroke="#64748B" stroke-opacity="0.32" stroke-width="1.5" stroke-dasharray="4 6"/>
   <line x1="592" y1="14" x2="936" y2="14" stroke="#64748B" stroke-opacity="0.32" stroke-width="1.5" stroke-dasharray="4 6"/>

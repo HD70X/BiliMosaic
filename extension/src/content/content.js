@@ -1,5 +1,5 @@
 /**
- * BiliMask — 首页推荐与搜索结果列表页 Content Script
+ * BiliMosaic — 首页推荐与搜索结果列表页 Content Script
  * 负责监听视频卡片渲染（含无限滚动懒加载与首页“换一换”节点复用）、触发后台离屏封面识别、渲染可逆马赛克与调试角标。
  */
 
@@ -7,7 +7,7 @@
   const S = window.BiliCoverSelectors;
   if (!S) return;
 
-  let settings = { enabled: true, debugBadge: false, filterLevel: getBiliMaskLevel().key };
+  let settings = { enabled: true, debugBadge: false, filterLevel: getBiliMosaicLevel().key };
   let exemptUids = {};
   let exemptBvids = {};
 
@@ -102,7 +102,7 @@
   }
 
   function buildCriteriaTagsHtml(fl = {}) {
-    return getBiliMaskCriteria(fl)
+    return getBiliMosaicCriteria(fl)
       .map(
         (d) =>
           `<span class="blibli-cf-chip ${
@@ -137,7 +137,7 @@
     if (!state) return;
     const { info, result, status } = state;
     // 在绘制时读取当前档位，切档和在途回复都复用同一份分数，无需重新下载或 OCR。
-    const level = getBiliMaskLevel(settings.filterLevel);
+    const level = getBiliMosaicLevel(settings.filterLevel);
     const matched = result?.flags?.score >= level.threshold;
     const shouldMask = settings.enabled && matched && !isCardExempt(info);
 
@@ -185,13 +185,14 @@
           ? `缓存`
           : `${Math.round(result.metrics?.totalMs || 0)}ms`;
         const bd = fl.scoreBreakdown || {};
+        const evidence = describeBiliMosaicEvidence(fl);
         badgeEl.classList.toggle('blibli-cf-debug-badge--hit', matched);
         badgeEl.title = [
           `BV号: ${info.bvid}`,
           result.fromCache ? '复用识别缓存' : formatTransfer(result.timing),
           `判定: ${shouldMask ? '已屏蔽' : matched ? '规则命中，已放行' : '放行'} (${result.stage}${fl.styleVariant ? ` · ${fl.styleVariant}` : ''})`,
-          `${level.label}档 · 得分 ${fl.score} · 门槛 ${level.threshold}${fl.showcase ? ' · 游戏演示保护' : !bd.hook ? ' · 缺少目标句式' : ''}`,
-          `特征: 句式=${bd.hook} | 排版=${bd.layout} | 配色=${bd.palette} | 复述=${bd.echo} | 问答截图=${bd.panel} | 短句=${bd.brevity} | 时长=${bd.duration} | 互动=${bd.engagement} | 抵消=${bd.relief}`,
+          `${level.label}档 · 得分 ${fl.score} · 门槛 ${level.threshold}${evidence ? ` · ${evidence}` : ''}${fl.showcase ? ' · 游戏演示保护' : !bd.hook ? ' · 缺少目标句式' : ''}`,
+          `特征: 句式=${bd.hook} | 排版=${bd.layout} | 配色=${bd.palette} | 复述=${bd.echo} | 问答截图=${bd.panel} | 图文补充=${bd.relation} | 短句=${bd.brevity} | 时长=${bd.duration} | 互动=${bd.engagement} | 辅助修正=${bd.supportAdjustment} | 抵消=${bd.relief}`,
           `卡片数据: 时长=${info.durationSec != null ? `${info.durationSec}s` : '未知'} | 播放=${info.viewCount ?? '未知'} | 弹幕=${info.danmakuCount ?? '未知'}`,
           `字色与描边: 白字(${fl.hasWhiteText ? '激活' : '未激活'}) | 黄/橘(${fl.hasYellowText ? '激活' : '未激活'}) | 红/橘红(${fl.hasRedText ? '激活' : '未激活'}) | 黑边(${fl.hasBlackStroke ? '激活' : '未激活'}) | 红边(${fl.hasRedStroke ? '激活' : '未激活'})`,
           `句式判定: ${hasQuestion ? '激活' : fl.hookType === 'controversy_topic' ? '争议点直陈(放行)' : '未激活'} (来源: ${qSourceText}${fl.questionReason ? ` · ${fl.questionReason}: ${fl.questionTrigger || ''}` : ''})`,

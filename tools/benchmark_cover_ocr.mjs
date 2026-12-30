@@ -27,8 +27,43 @@ const jpeg = require('jpeg-js');
 const { values: options } = parseArgs({
   options: { offline: { type: 'boolean' }, baseline: { type: 'string' } },
 });
-const levels = ['light', 'medium', 'full'].map(getBiliMaskLevel);
+const levels = ['light', 'medium', 'full'].map(getBiliMosaicLevel);
 const versionOf = dir => JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).version;
+
+// 旧版可能只有单一门槛。各版本使用自己的特征提取、档位配置与判定函数。
+function evaluateLevels(evaluate, features, context) {
+  const decisions = levels.map(({ key }) => evaluate(features, { ...context, filterLevel: key }));
+  if (decisions[0].filterLevel === undefined) return [decisions[1]];
+  if (decisions.some((d, i) => d.filterLevel !== levels[i].key ||
+      (i > 0 && decisions[i - 1].matched && !d.matched))) {
+    throw new Error('档位不一致或三档命中集合不满足包含关系');
+  }
+  return decisions;
+}
+
+function levelLabels(version, decisions) {
+  return decisions.map((d, i) => d.filterLevel
+    ? `v${version} ${levels[i].label}（≥${d.threshold}）`
+    : `v${version}`);
+}
+
+function errorSummary(groups, labels) {
+  const lines = [
+    '## 逐条标注样本的误屏与漏判',
+    '',
+    '| 版本与档位 | 误屏 / 期望保留 | 漏判 / 期望折叠 |',
+    '| --- | ---: | ---: |',
+  ];
+  const format = (rows, index, unexpected) => {
+    if (!rows?.length) return '—';
+    const n = rows.filter(r => r.hits[index] === unexpected).length;
+    return `${n}/${rows.length}（${(100 * n / rows.length).toFixed(1)}%）`;
+  };
+  for (const [i, label] of labels.entries()) {
+    lines.push(`| ${label} | ${format(groups.get('allow'), i, true)} | ${format(groups.get('block'), i, false)} |`);
+  }
+  return lines;
+}
 
 function verifySelectorsLogic() {
   const code = fs.readFileSync(path.join(EXT_DIR, 'src/content/selectors.js'), 'utf8');
@@ -143,6 +178,9 @@ async function main() {
   const baseline = options.baseline
     ? await import(pathToFileURL(path.resolve(options.baseline, 'src/core/cover_analyzer.js')))
     : null;
+  const version = versionOf(EXT_DIR);
+  const oldVersion = baseline ? versionOf(options.baseline) : '';
+  let labels;
   const results = [];
   const failures = [];
   console.log(`[评测开始] ${items.length} 张封面，使用同一份 OCR 结果比较各档位`);
@@ -160,35 +198,37 @@ async function main() {
       let ocr;
       const cachedEngine = { recognize: () => (ocr ??= engine.recognize(image)) };
       const features = await extractCoverFeatures(image, cachedEngine);
-      const decisions = levels.map(level => evaluateCover(features, { ...context, filterLevel: level.key }));
-      const old = baseline ? await baseline.analyzeCoverRgba(image, cachedEngine, context) : null;
-      const hits = decisions.map(r => r.matched);
-      if ((hits[0] && !hits[1]) || (hits[1] && !hits[2])) {
-        throw new Error('三档命中集合不满足包含关系');
-      }
-      if (old) hits.unshift(old.matched);
+      const decisions = evaluateLevels(evaluateCover, features, context);
+      const old = baseline
+        ? evaluateLevels(baseline.evaluateCover, await baseline.extractCoverFeatures(image, cachedEngine), context)
+        : [];
+      const hits = [...old, ...decisions].map(d => d.matched);
       const checkSkipped = features.stage === 'prefilter_skipped' && item.polarity && item.group !== 'block_author';
       const ocrText = checkSkipped ? (await cachedEngine.recognize()).fullText : features.ocrText;
-      results.push({ item, result: decisions[1], hits, ocrText, checkSkipped });
+      labels ??= [...levelLabels(oldVersion, old), ...levelLabels(version, decisions)];
+      results.push({
+        item, result: decisions[1], hits, ocrText, checkSkipped, oldScore: old[0]?.flags.score,
+      });
     } catch (err) {
       failures.push(`${item.id} · ${err.message}`);
     }
   }
 
   if (!results.length) throw new Error(`全部样本失败，首个错误为 ${failures[0]}`);
-  const labels = levels.map(l => `${l.label}（≥${l.threshold}）`);
-  if (baseline) labels.unshift(`v${versionOf(options.baseline)}`);
+  const groups = Map.groupBy(results, r => r.item.group);
   const skipped = results.filter(r => r.result.stage === 'prefilter_skipped').length;
   const mean = results.reduce((sum, r) => sum + r.result.metrics.totalMs, 0) / results.length;
   const missing = results.filter(({ item: { metadata: m } }) =>
     ![m?.duration_sec, m?.view, m?.danmaku].every(Number.isFinite)
   ).length;
   const md = [
-    `# BiliMask v${versionOf(EXT_DIR)} 本地卡片回放`,
+    `# BiliMosaic v${version} 本地卡片回放`,
     '',
     `有效 ${results.length}/${items.length}，失败 ${failures.length}，时长或互动数据不完整 ${missing}。`,
     `本版图像预筛跳过 ${skipped} 张，平均特征提取用时 ${mean.toFixed(1)} ms。`,
     '基准使用 jpeg-js 解码和当前 OCR 模型。浏览器解码、页面数据与缓存快照可能存在差异。',
+    '',
+    ...errorSummary(groups, labels),
     '',
     '## 各组折叠数与组内占比',
     '',
@@ -197,7 +237,6 @@ async function main() {
     `| 分组 | 样本数 | ${labels.join(' | ')} |`,
     `| --- | ---: | ${labels.map(() => '---:').join(' | ')} |`,
   ];
-  const groups = Map.groupBy(results, r => r.item.group);
   for (const [group, rows] of groups) {
     const counts = labels.map((_, i) => rows.filter(r => r.hits[i]).length);
     const columns = counts.map(n => `${n}（${(n * 100 / rows.length).toFixed(1)}%）`);
@@ -205,13 +244,17 @@ async function main() {
   }
   console.log(md.join('\n'));
   const clean = str => (str || '').replace(/[|\r\n]/g, ' ').replaceAll('<', '&lt;');
-  md.push('', '## 逐条核验', '', '特征依次为句式、排版、配色、复述、问答截图、短句、时长、互动和抵消。无目标句式时总分为零。带 * 的文字仅供核对预筛，未参与本版打分。', '',
-    `| 编号 | 分组 | ${labels.join(' | ')} | 本版得分 | 特征 | 封面文字 | 标题 |`,
-    `| --- | --- | ${labels.map(() => '---').join(' | ')} | ---: | --- | --- | --- |`);
-  for (const { item, result, hits, ocrText, checkSkipped } of results) {
+  const scoreLabel = baseline ? '得分（基线 → 本版）' : '本版得分';
+  md.push('', '## 逐条核验', '', '特征依次为句式、排版、配色、复述、问答截图、图文补充、短句、时长、互动、辅助分修正和抵消。无目标句式时总分为零。带 * 的文字仅供核对预筛，未参与本版打分。', '',
+    `| 编号 | 分组 | ${labels.join(' | ')} | ${scoreLabel} | 句意与关系 | 特征 | 封面文字 | 标题 |`,
+    `| --- | --- | ${labels.map(() => '---').join(' | ')} | ---: | --- | --- | --- | --- |`);
+  for (const { item, result, hits, ocrText, checkSkipped, oldScore } of results) {
     const bd = result.flags.scoreBreakdown;
-    const scores = [bd.hook, bd.layout, bd.palette, bd.echo, bd.panel, bd.brevity, bd.duration, bd.engagement, bd.relief];
-    md.push(`| ${item.id} | ${item.group} | ${hits.map(v => v ? '折叠' : '放行').join(' | ')} | ${result.flags.score} | ${scores.join('/')} | ${checkSkipped ? '* ' : ''}${clean(ocrText)} | ${clean(item.title_snapshot)} |`);
+    const scores = [bd.hook, bd.layout, bd.palette, bd.echo, bd.panel, bd.relation, bd.brevity,
+      bd.duration, bd.engagement, bd.supportAdjustment, bd.relief];
+    const reason = describeBiliMosaicEvidence(result.flags);
+    const score = baseline ? `${oldScore} → ${result.flags.score}` : result.flags.score;
+    md.push(`| ${item.id} | ${item.group} | ${hits.map(v => v ? '折叠' : '放行').join(' | ')} | ${score} | ${reason} | ${scores.join('/')} | ${checkSkipped ? '* ' : ''}${clean(ocrText)} | ${clean(item.title_snapshot)} |`);
   }
   if (failures.length) {
     md.push('', '## 未计入分母的失败样本', '', ...failures.map(f => '- ' + clean(f)));

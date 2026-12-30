@@ -1,7 +1,7 @@
-BiliMask — Third-Party Open Source Notices & Licenses
+BiliMosaic — Third-Party Open Source Notices & Licenses
 =====================================================
 
-This distribution of BiliMask bundles first-party extension code and pixel icons
+This distribution of BiliMosaic bundles first-party extension code and pixel icons
 under the MIT License (see vendor/LICENSE) together with the unmodified
 third-party open-source models, dictionary, and WebAssembly runtime listed below.
 

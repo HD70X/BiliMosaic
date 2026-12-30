@@ -96,6 +96,7 @@ async function worker(t, run = recognized, session = {}) {
     coverAnalysisCacheV1_6: [['old', {}]],
     coverAnalysisCacheV1_6_1: [['old161', {}]],
     coverAnalysisCacheV1_7_0: [['old170', {}]],
+    coverAnalysisCacheV1_7_1: [['old171', {}]],
     exemptUids: { 777: { name: 'test' } },
   };
   const requests = [];
@@ -191,6 +192,7 @@ test('升级清旧缓存、保留豁免。改标题复用 OCR，换图重新识�
   assert.equal(storage.coverAnalysisCacheV1_6, undefined);
   assert.equal(storage.coverAnalysisCacheV1_6_1, undefined);
   assert.equal(storage.coverAnalysisCacheV1_7_0, undefined);
+  assert.equal(storage.coverAnalysisCacheV1_7_1, undefined);
   assert.equal(storage.settings.filterLevel, 'medium');
   assert.equal(storage.exemptUids[777].name, 'test');
   const renamed = await analyze({ titleText: '深度解读测试' });
@@ -279,7 +281,7 @@ test('清除前的异步回复和页面确认不能在重置后重新写回', as
   assert.equal((await report(old, true)).ok, false);
   assert.equal((await summary()).cacheSize, 0);
   assert.deepEqual(storage.stats, zero);
-  assert.deepEqual(storage.coverAnalysisCacheV1_7_1, []);
+  assert.deepEqual(storage.coverAnalysisCacheV1_7_2, []);
 });
 
 test('视口外取消仅移除无其他订阅者的排队任务，多卡片共享请求不受影响', async t => {
@@ -330,7 +332,7 @@ test('空闲信号在无任务时关闭离屏文档，后续新图自动重建�
   await report(done, true);
   await delay(1600);
   // 持久化缓存中不再携带未消费的 boxSummaries，但改标题重判依然准确
-  assert.doesNotMatch(JSON.stringify(storage.coverAnalysisCacheV1_7_1), /boxSummaries/);
+  assert.doesNotMatch(JSON.stringify(storage.coverAnalysisCacheV1_7_2), /boxSummaries/);
   assert.equal((await analyze({ coverUrl: image + '.busy', titleText: '深度解读测试' })).result.matched, false);
 
   // 空闲后关闭离屏文档，下次新封面请求自动重新创建
@@ -610,6 +612,136 @@ test('长时长无互动数据时不减分，活跃讨论仅弱降权，预告�
   assert.ok(thesis.flags.scoreBreakdown.relief < 0);
 });
 
+test('解释和转述只移除从句中的发问，封面分行、组合和标题兜底不能重新激活', () => {
+  const full = { filterLevel: 'full', durationSec: 55, viewCount: 12000, danmakuCount: 0 };
+  const features = headline('一个模型搭出整座城', 28, 0);
+  for (const titleText of [
+    '这就是为啥整个关卡只占几百兆，模型复用得太妙了',
+    '这也正是为什么这套场景能压缩到这么小',
+    '我终于明白了为何这里总是下雨！',
+    '当别人问我为什么这么擅长做模型',
+    '有人问我：“为什么这么省空间？”',
+  ]) {
+    assert.equal(checkTitleQuestionIntent(titleText).hasQuestionIntent, false, titleText);
+    const r = evaluateCover(features, { ...full, titleText });
+    assert.ok(r.flags.languageContext, titleText);
+    assert.equal(r.flags.score, 0, titleText);
+    assert.equal(r.matched, false);
+  }
+  const split = ['当别人问我', '为什么这么擅长做模型'];
+  const reported = {
+    ...headline(split.join(' ')),
+    lines: split.map(text => ({ text, rect: { height: 28 } })),
+  };
+  const r = evaluateCover(reported, { ...full, titleText: split.join('') });
+  assert.equal(r.flags.languageContext, 'reported');
+  assert.equal(r.flags.score, 0);
+  assert.equal(r.headlineText, split.join(' '));
+  const separate = evaluateCover(headline('为什么这么擅长做模型？'), split.join(''));
+  assert.equal(separate.flags.relation, 'reported');
+  assert.equal(separate.matched, false);
+  assert.equal(describeBiliMosaicEvidence(separate.flags), '间接转述');
+  assert.equal(checkCombinedCoverTitleQuestion('到底', '这就是为啥模型能压缩').hasQuestionIntent, false);
+  assert.equal(checkTitleQuestionIntent('这究竟是为什么？').hasQuestionIntent, true);
+  assert.equal(checkTitleQuestionIntent('这是为何？').hasQuestionIntent, true);
+});
+
+test('保留后续独立问句和另一端的独立证据，不用被消解的词或跨端拼接提升强度', () => {
+  const first = '这就是为啥雪山这么高。';
+  const question = '海水为什么是咸的？';
+  const q = checkTitleQuestionIntent(first + question);
+  assert.equal(q.questionTrigger, '为什么');
+  const r = evaluateCover(headline('海水的味道'), first + question);
+  assert.equal(r.flags.hookStrength, 'standard');
+  assert.equal(evaluateCover(headline('山风为何停了'), '这么漂亮的云').flags.hookStrength, 'standard');
+  assert.equal(evaluateCover(headline('为什么火山总是喷发？'), first).matched, true);
+  const p = evaluateCover(headline('身体的警报'), first);
+  assert.equal(p.flags.hookType, 'pseudo_science');
+  assert.equal(p.matched, true);
+  const later = evaluateCover(headline(first + '火山为什么总是喷发？'), '火山喷发');
+  assert.equal(later.flags.questionSource, 'cover');
+  assert.equal(later.matched, true);
+});
+
+test('口语疑问词不单独增强设问，同一句式的强度一致，限制无佐证标题的辅助分', () => {
+  for (const word of ['为什么', '为啥', '为何']) {
+    const ctx = { titleText: '古桥' + word + '会弯曲？', durationSec: 40, viewCount: 5000, danmakuCount: 0 };
+    const r = evaluateCover(headline('周末记录'), ctx);
+    assert.equal(r.flags.hookStrength, 'standard');
+    assert.ok(r.flags.scoreBreakdown.supportAdjustment < 0);
+    assert.equal(r.matched, false);
+    const strong = evaluateCover(headline('周末记录'), '古桥' + word + '总是这么建？');
+    assert.equal(strong.flags.hookStrength, 'strong');
+    assert.equal(strong.matched, true);
+  }
+});
+
+test('封面提问时区分答复、创作说明、预告和同主题复述，不重复加分', () => {
+  const cover = headline('整个城市为什么这么小？');
+  for (const title of [
+    '整个城市为什么这么小？因为反复使用了同一套模型',
+    '整个城市为啥这么小，因为只加载当前街区',
+    '这就是为什么整个城市这么小，建筑共用一套贴图',
+    '因为整座城市共用同一套贴图',
+  ]) {
+    const r = evaluateCover(cover, title);
+    assert.equal(r.flags.relation, 'answer', title);
+    assert.equal(r.flags.scoreBreakdown.echo, 0);
+    assert.ok(r.flags.scoreBreakdown.relief < 0);
+    assert.equal(r.matched, false);
+    const short = evaluateCover(cover, {
+      titleText: title, filterLevel: 'full', durationSec: 40, viewCount: 18000, danmakuCount: 1,
+    });
+    assert.equal(short.matched, false, title);
+  }
+  const placeholder = evaluateCover(cover, '整个城市为什么这么小？答案就在视频里');
+  assert.equal(placeholder.flags.scoreBreakdown.relief, 0);
+  assert.equal(placeholder.matched, true);
+  const teaser = evaluateCover(cover, '整个城市为什么这么小？真相令人意外');
+  assert.equal(teaser.flags.scoreBreakdown.relief, 0);
+  assert.equal(teaser.flags.scoreBreakdown.relation, 0);
+  assert.equal(teaser.flags.relation, 'echo');
+  assert.equal(teaser.matched, true);
+  assert.equal(evaluateCover(cover, '因为模型太大，为什么总是加载失败？').flags.relation, '');
+  const demo = headline('沙漠里的城市为何这么逼真？');
+  assert.equal(evaluateCover(demo, '实机演示，用三种贴图还原沙漠里的城市').flags.relation, 'answer');
+  assert.equal(evaluateCover(demo, '实机演示，沙漠里的城市').flags.relation, '');
+  assert.equal(evaluateCover(demo, '实机演示，用三种贴图还原海底生物').flags.relation, '');
+});
+
+test('短定义复述须有相同主语，跨端溯源反差需要同一主题', () => {
+  const short = headline('到底 雾 是什么', 24, 8);
+  const ctx = { durationSec: 800, viewCount: 100000, danmakuCount: 800 };
+  const echo = evaluateCover(short, { ...ctx, titleText: '雾到底是什么 _ 它会消失吗？' });
+  assert.equal(echo.flags.relation, 'echo');
+  assert.equal(echo.matched, true);
+  assert.equal(evaluateCover(short, '雨到底是什么？').flags.scoreBreakdown.echo, 0);
+  const title = '全球都在用的 123.456，最初只是一个实验';
+  const history = evaluateCover(headline('123.456 谁定的？界面 123.456.7.8'), title);
+  assert.equal(history.flags.relation, 'origin_contrast');
+  assert.equal(history.matched, true);
+  assert.equal(evaluateCover(headline('987.654 谁定的？'), title).flags.relation, '');
+  assert.equal(evaluateCover(headline('12.3456 谁定的？'), title).flags.relation, '');
+  assert.equal(evaluateCover(headline('123.456 的历史'), title).flags.score, 0);
+});
+
+test('反常识量值对比要同时出现同主题、量值追问和夸张参照，普通事实不激活', () => {
+  const title = '整片云层的重量，竟不如一颗豆子？';
+  const card = headline('整片云层的重量 35克？ 下方附注', 18, 0);
+  const r = evaluateCover(card, title);
+  assert.equal(r.flags.relation, 'measurement_contrast');
+  assert.equal(r.flags.questionSource, 'combined');
+  assert.equal(r.flags.scoreBreakdown.echo, 0);
+  assert.equal(r.matched, true);
+  assert.equal(evaluateCover(card, { titleText: title, filterLevel: 'light' }).matched, false);
+  for (const [cover, t] of [
+    ['整片云层的重量 35克', title],
+    ['一张邮票的重量 35克？', title],
+    ['整片云层的重量 35克？', '整片云层的重量，只有35克？'],
+    ['整片云层的重量 35克？', '深度解析' + title],
+  ]) assert.equal(evaluateCover(headline(cover), t).flags.score, 0, t);
+});
+
 test('蓝绿高对比多行字可通过预筛并按版式计分，空白和单条边缘跳过 OCR', async () => {
   const width = 180, height = 110;
   const image = { width, height, data: new Uint8Array(width * height * 4) };
@@ -673,7 +805,7 @@ test('打包脚本强制执行白名单与随包许可校验，混入额外文�
   assert.match(notices, /@gutenye\/ocr-models@1\.4\.2/);
   assert.match(notices, /onnxruntime-web@1\.31\.1/);
 
-  const sandbox = await mkdtemp(path.join(tmpdir(), 'bilimask-pkg-'));
+  const sandbox = await mkdtemp(path.join(tmpdir(), 'bilimosaic-pkg-'));
   try {
     const fakeExt = path.join(sandbox, 'ext');
     // 仅复制轻量非 node_modules 文件以快速测试白名单拦截逻辑
@@ -721,7 +853,7 @@ test('仓库门禁检查版本号、许可哈希一致，并拦截私有路径�
   );
 
   // 直接调用 Python 模块函数验证禁入路径与个人追踪参数链接拦截
-  const sandbox = await mkdtemp(path.join(tmpdir(), 'bilimask-hygiene-'));
+  const sandbox = await mkdtemp(path.join(tmpdir(), 'bilimosaic-hygiene-'));
   try {
     const syntheticDirtyUrl = 'https://www.bilibili.com/video/BV1uhTF6qEpA?' + 'vd_source=123456';
     await writeFile(

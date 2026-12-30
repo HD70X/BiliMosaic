@@ -1,6 +1,6 @@
 import '../src/core/filter_levels.js';
 
-const THEME_CACHE_KEY = 'bilimask_theme_pref';
+const THEME_CACHE_KEY = 'bilimosaic_theme_pref';
 const systemDarkMql = window.matchMedia('(prefers-color-scheme: dark)');
 let currentThemeMode = localStorage.getItem(THEME_CACHE_KEY) || 'system';
 
@@ -100,7 +100,7 @@ function formatRate(matched, scanned) {
 }
 
 function buildCriteriaTagsHtml(fl = {}) {
-  return getBiliMaskCriteria(fl)
+  return getBiliMosaicCriteria(fl)
     .map(
       (d) =>
         `<span class="criteria-tag ${
@@ -123,7 +123,7 @@ async function refreshPopup() {
   if (id !== refreshId) return;
   applyThemeMode(settings.theme || 'system');
 
-  const level = getBiliMaskLevel(settings.filterLevel);
+  const level = getBiliMosaicLevel(settings.filterLevel);
   levelPicker.querySelector('input[value="' + level.key + '"]').checked = true;
   if (levelHint.textContent !== level.hint) levelHint.textContent = level.hint;
 
@@ -278,7 +278,7 @@ themeSwitcher.addEventListener('click', (e) => {
 });
 
 levelPicker.addEventListener('change', (e) => {
-  const level = getBiliMaskLevel(e.target.value);
+  const level = getBiliMosaicLevel(e.target.value);
   levelHint.textContent = level.hint;
   updateSettings({ filterLevel: level.key });
 });

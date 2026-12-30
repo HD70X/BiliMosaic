@@ -1,16 +1,16 @@
-# BiliMask 隐私政策（Privacy Policy）
+# BiliMosaic 隐私政策（Privacy Policy）
 
 生效日期：2026-12-29  
-适用版本：BiliMask 1.7.1（Chrome / Edge 浏览器扩展）  
-项目仓库：https://github.com/HD70X/BiliMask
+适用版本：BiliMosaic 1.7.1、1.7.2（Chrome / Edge 浏览器扩展）<br>
+项目仓库：https://github.com/HD70X/BiliMosaic
 
 ## 1. 核心原则
 
-BiliMask（v1.7.1）是一款**纯本地离线运行**的浏览器扩展。扩展不包含任何自建后端接口、统计埋点、广告 SDK 或远端脚本，也不向开发者或任何第三方服务器上传用户数据。
+BiliMosaic 是一款**纯本地离线运行**的浏览器扩展。扩展不包含任何自建后端接口、统计埋点、广告 SDK 或远端脚本，也不向开发者或任何第三方服务器上传用户数据。
 
 ## 2. 我们不收集的信息
 
-BiliMask **不会**收集、存储于远端、出售或共享以下任何信息：
+BiliMosaic **不会**收集、存储于远端、出售或共享以下任何信息：
 
 - 用户的 B 站账号信息、登录 Cookie、UID 或个人资料；
 - 用户的浏览历史、搜索记录、点击行为或观看记录；
@@ -19,7 +19,7 @@ BiliMask **不会**收集、存储于远端、出售或共享以下任何信息�
 
 ## 3. 扩展在本地处理和保存的数据
 
-仅为了实现扩展的核心功能，BiliMask 会在你的浏览器本地执行以下处理：
+仅为了实现扩展的核心功能，BiliMosaic 会在你的浏览器本地执行以下处理：
 
 1. **网页卡片读取**：仅在 `www.bilibili.com` 首页与 `search.bilibili.com` 搜索结果页（综合/视频）读取公开渲染的视频卡片 DOM（标题、规范化封面地址、公开时长/播放/弹幕数值、作者标识及官方广告标识）。带有平台官方广告/商业合作/创作推广标识的卡片会被无条件跳过。
 2. **缩略图无凭据拉取与离线识别**：针对非白名单、非广告卡片，扩展仅从 `*.hdslb.com/bfs/` 的 HTTPS 规范化缩略图地址（`480×270`）以 `credentials: 'omit'`、`referrerPolicy: 'no-referrer'`、`redirect: 'error'` 方式拉取图片，并在本地 Offscreen Document 中使用随扩展打包的 PP-OCRv4 与 ONNX Runtime Web（WASM）完成离线识别。图片仅在内存中处理，不会上传或持久化保存。
@@ -38,8 +38,8 @@ BiliMask **不会**收集、存储于远端、出售或共享以下任何信息�
 
 ## 5. 开源透明与联系方式
 
-BiliMask 基于 [MIT License](LICENSE) 开源，全部随包模型与运行时均在 [`assets/CREDITS.md`](assets/CREDITS.md) 与 [`assets/THIRD_PARTY_NOTICES.txt`](assets/THIRD_PARTY_NOTICES.txt) 中公示校验摘要与许可证正文。  
-如对本隐私政策有疑问，请通过 GitHub 仓库 Issue 联系维护者：https://github.com/HD70X/BiliMask/issues
+BiliMosaic 基于 [MIT License](LICENSE) 开源，全部随包模型与运行时均在 [`assets/CREDITS.md`](assets/CREDITS.md) 与 [`assets/THIRD_PARTY_NOTICES.txt`](assets/THIRD_PARTY_NOTICES.txt) 中公示校验摘要与许可证正文。<br>
+如对本隐私政策有疑问，请通过 GitHub 仓库 Issue 联系维护者：https://github.com/HD70X/BiliMosaic/issues
 
 ## 6. 变更说明
 

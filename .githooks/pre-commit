@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# BiliMask 本地提交前置门禁（启用方式：git config core.hooksPath .githooks）
+# BiliMosaic 本地提交前置门禁（启用方式：git config core.hooksPath .githooks）
 set -eu
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

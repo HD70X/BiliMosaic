@@ -19,15 +19,16 @@ const LEGACY_CACHE_KEYS = [
   'coverAnalysisCacheV1_6',
   'coverAnalysisCacheV1_6_1',
   'coverAnalysisCacheV1_7_0',
+  'coverAnalysisCacheV1_7_1',
 ];
-const CACHE_STORAGE_KEY = 'coverAnalysisCacheV1_7_1';
+const CACHE_STORAGE_KEY = 'coverAnalysisCacheV1_7_2';
 const MAX_CACHE_ENTRIES = 1200;
 
 const DEFAULT_SETTINGS = {
   enabled: true,
   debugBadge: false,
   theme: 'system',
-  filterLevel: getBiliMaskLevel().key,
+  filterLevel: getBiliMosaicLevel().key,
 };
 
 const DEFAULT_STATS = {
@@ -67,7 +68,7 @@ function runOffscreenOp(fn) {
 // 缓存落盘、计数与清除按顺序执行。旧任务即使晚返回也不能写入新一代缓存。
 function serializeWrite(fn) {
   const task = writes.then(fn);
-  writes = task.catch(err => console.warn('BiliMask 本地写入失败', err));
+  writes = task.catch(err => console.warn('BiliMosaic 本地写入失败', err));
   return task;
 }
 
@@ -79,7 +80,7 @@ async function initStorageDefaults() {
   const data = await chrome.storage.local.get(['settings', 'exemptUids', 'exemptBvids', 'stats']);
   const updates = {};
   const settings = data.settings || {};
-  const filterLevel = getBiliMaskLevel(settings.filterLevel).key;
+  const filterLevel = getBiliMosaicLevel(settings.filterLevel).key;
   if (!settings.theme || settings.filterLevel !== filterLevel) {
     updates.settings = { ...DEFAULT_SETTINGS, ...settings, theme: settings.theme || 'system', filterLevel };
   }
@@ -365,7 +366,7 @@ async function clearCache({ keepStats }) {
 
 async function getCacheSummary({ filterLevel }) {
   await ensureCacheLoaded();
-  const { threshold } = getBiliMaskLevel(filterLevel);
+  const { threshold } = getBiliMosaicLevel(filterLevel);
   const accepted = [...memoryCache.values()].filter(entry => entry.countedStage);
   const recent = accepted.slice(-8).reverse().map(entry => ({
     key: entry.bvid,

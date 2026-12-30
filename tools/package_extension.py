@@ -31,6 +31,7 @@ PACKAGE_FILES: tuple[str, ...] = (
     "src/core/cover_download.js",
     "src/core/cover_queue.js",
     "src/core/cover_color_stroke.js",
+    "src/core/cover_language.js",
     "src/core/cover_analyzer.js",
     "vendor/LICENSE",
     "vendor/THIRD_PARTY_NOTICES.txt",
@@ -151,7 +152,7 @@ def package_extension(ext_dir: Path = EXT_DIR, out_zip: Path | None = None) -> i
 
     if out_zip is None:
         BUILDS_DIR.mkdir(parents=True, exist_ok=True)
-        out_zip = BUILDS_DIR / f"bilimask-v{version}.zip"
+        out_zip = BUILDS_DIR / f"bilimosaic-v{version}.zip"
     else:
         out_zip.parent.mkdir(parents=True, exist_ok=True)
 
@@ -182,7 +183,7 @@ def package_extension(ext_dir: Path = EXT_DIR, out_zip: Path | None = None) -> i
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="按严格白名单打包并校验 BiliMask 浏览器扩展")
+    parser = argparse.ArgumentParser(description="按严格白名单打包并校验 BiliMosaic 浏览器扩展")
     parser.add_argument("--ext-dir", type=Path, default=EXT_DIR, help="扩展宿主目录路径")
     parser.add_argument("--out-zip", type=Path, default=None, help="输出 ZIP 文件路径")
     args = parser.parse_args()

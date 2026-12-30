@@ -268,7 +268,7 @@ def run_checks(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="BiliMask 仓库提交禁敏、版本号与随包许可一致性门禁")
+    parser = argparse.ArgumentParser(description="BiliMosaic 仓库提交禁敏、版本号与随包许可一致性门禁")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--staged", action="store_true", help="仅检查当前 Git 暂存区（pre-commit 使用）")
     group.add_argument("--tracked", action="store_true", help="检查全部 Git 已跟踪文件（默认，CI 使用）")

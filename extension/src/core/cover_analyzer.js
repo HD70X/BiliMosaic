@@ -4,9 +4,15 @@
  */
 
 import { preFilterCoverStyle, verifyBoxesTypographyStyle } from './cover_color_stroke.js';
+import {
+  explainsProcess, givesReason, hasStrongQuestion, isPreview, pairedTemplate,
+  questionContext, repeatsDefinition, sharesTopic,
+} from './cover_language.js';
 import './filter_levels.js';
 
-export const MASK_SCORE_THRESHOLD = getBiliMaskLevel().threshold;
+// 离线评测可以在同一进程导入另一个版本，阈值始终取自本模块加载时的配置。
+const levelFor = getBiliMosaicLevel;
+export const MASK_SCORE_THRESHOLD = levelFor().threshold;
 
 const STRIP_PUNCT_AND_SPACE_RE = /[\s\p{P}\p{S}]+/gu;
 const QUESTION_MARK_RE = /[?？❓❔]/;
@@ -15,10 +21,6 @@ const NAMED_WORK_BOOKMARK_RE = /《[^》]{1,24}》/;
 
 // 1. 直白因果/反诘核心疑问词（忽略标点符号，封面与视频标题通用）
 const WHY_INTERROGATIVE_RE = /(?:为什么|为啥|凭啥|凭什么|为何|因何|何以|为毛)/;
-
-// 1.5 强营销空壳设问特征（口语短促猎奇归因、强程度/真相悬念挖空、反常识普遍化归因钩子）
-const STRONG_MARKETING_QUESTION_RE =
-  /(?:为啥|凭啥|凭什么|为毛|图啥|图什么|咋回事)|(?:到底|究竟)(?!.{0,2}如何).{0,6}(?:有多|多[大强狠深高惨难贵快重黑乱恐怖可怕神秘夸张离谱神奇低猛牛绝豪华]|长什么样|长啥样|发生了什么|藏着什么|是什么|是啥|图什么|图啥|凭什么|凭啥|为什么|为啥|怎么回事|咋回事)|(?:为什么|为何).{0,14}(?:这么|那么|如此|少见|罕见|没人|不敢|不能|不会|不愿|全都|几乎都|全都是|突然|偏偏|总是|非要)|(?:只因|真相竟|结果让人|结局让人|知道真相后)/;
 
 // 2. 封面高频模板悬念/方式/列举设问短语（忽略标点，排除“如何”非典型设问、“不怎么/无论怎么”及孤立“有多…”反问）
 const RHETORICAL_INTERROGATIVE_RE =
@@ -46,9 +48,6 @@ const TITLE_RHETORICAL_WHO_EXCLUSION_RE =
 // 护栏 C：排除句中惊叹追问后接第一人称主观转折的正常解说（如“吃播界‘神人糖果’？可是我觉得很神圣啊！”）
 const TITLE_PERSONAL_REBUTTAL_AFTER_Q_RE =
   /^[，,\s]*(?:可是|但是|但|其实|不过)?我(?:觉得|认为|却|个人)/;
-// 问号后悬念尾巴排除（防止把“只因旁边霸气的标语”“真相令人意外”误当成正经破题结论）
-const CLICKBAIT_TAIL_AFTER_Q_RE =
-  /(?:只因|真相|结果让人|结局让人|看完|竟然是这样|你知道几个|第\d+个|绝对想不到|太可怕|太离谱|(?:一次|一口气|\d+分钟)(?:看懂|讲清|带你|了解)|(?:都有了|终于有了|给你)答案)/;
 
 // 要求创作标记与资源/演示语境同时出现，避免单凭游戏名、版本号或一个 MOD 字样豁免。
 function isGameplayShowcase(title, cover) {
@@ -140,6 +139,8 @@ export function checkCoverQuestionIntent(lines) {
       questionReason: '',
       questionTrigger: '',
       headlineText: '',
+      questionText: '',
+      context: '',
       matchedLine: '',
     };
   }
@@ -149,72 +150,38 @@ export function checkCoverQuestionIntent(lines) {
     (l) => l.rect.height >= maxH * 0.26 && l.text.trim().length > 0
   );
   const targetLines = primaryLines.length > 0 ? primaryLines : lines;
-  const headlineText = targetLines.map((l) => l.text.trim()).join(' ');
+  const rawHeadline = targetLines.map(l => l.text.trim()).join('\n');
+  const { text, context } = questionContext(rawHeadline);
+  const questionLines = text.split('\n').map(line => line.trim()).filter(Boolean);
+  const headlineText = rawHeadline.replaceAll('\n', ' ');
+  const explicitQuestionMark = questionLines.some(line =>
+    QUESTION_MARK_RE.test(line) && VALID_CONTENT_CHAR_RE.test(line.replace(STRIP_PUNCT_AND_SPACE_RE, ''))
+  );
+  const excluded = GLOBAL_NON_WASH_EXCLUSION_RE.test(headlineText);
+  const base = {
+    headlineText, questionText: questionLines.join(' '), context,
+    endsWithQuestion: explicitQuestionMark, hasControversyPitch: false,
+  };
 
-  let explicitQuestionMark = false;
-  for (const line of targetLines) {
-    const raw = line.text.trim();
-    const clean = raw.replace(STRIP_PUNCT_AND_SPACE_RE, '');
-    if (VALID_CONTENT_CHAR_RE.test(clean) && QUESTION_MARK_RE.test(raw)) {
-      explicitQuestionMark = true;
+  if (!excluded) {
+    // 先消解跨行转述，再按单行和整段分别检查，避免后半行单独触发。
+    const candidates = questionLines.length > 1 ? [...questionLines, base.questionText] : questionLines;
+    for (const raw of candidates) {
+      const hit = matchInterrogativePattern(raw, raw.replace(STRIP_PUNCT_AND_SPACE_RE, ''));
+      if (hit) {
+        return {
+          ...base, hasQuestionIntent: true, questionSource: 'cover',
+          questionReason: hit.reason, questionTrigger: hit.trigger, matchedLine: raw,
+        };
+      }
     }
   }
 
-  const joinedClean = headlineText.replace(STRIP_PUNCT_AND_SPACE_RE, '');
-  if (GLOBAL_NON_WASH_EXCLUSION_RE.test(headlineText)) {
-    return {
-      hasQuestionIntent: false,
-      endsWithQuestion: explicitQuestionMark,
-      hasControversyPitch: false,
-      questionSource: '',
-      questionReason: '',
-      questionTrigger: '',
-      headlineText,
-      matchedLine: '',
-    };
-  }
-
-  for (const line of targetLines) {
-    const raw = line.text.trim();
-    const clean = raw.replace(STRIP_PUNCT_AND_SPACE_RE, '');
-    const hit = matchInterrogativePattern(raw, clean);
-    if (hit) {
-      return {
-        hasQuestionIntent: true,
-        endsWithQuestion: explicitQuestionMark,
-        hasControversyPitch: false,
-        questionSource: 'cover',
-        questionReason: hit.reason,
-        questionTrigger: hit.trigger,
-        headlineText,
-        matchedLine: raw,
-      };
-    }
-  }
-
-  const joinedHit = matchInterrogativePattern('', joinedClean, explicitQuestionMark);
-  if (joinedHit) {
-    return {
-      hasQuestionIntent: true,
-      endsWithQuestion: explicitQuestionMark,
-      hasControversyPitch: false,
-      questionSource: 'cover',
-      questionReason: joinedHit.reason,
-      questionTrigger: joinedHit.trigger,
-      headlineText,
-      matchedLine: headlineText,
-    };
-  }
-
+  const controversy = !excluded && explicitQuestionMark;
   return {
-    hasQuestionIntent: false,
-    endsWithQuestion: false,
-    hasControversyPitch: explicitQuestionMark,
-    questionSource: '',
-    questionReason: explicitQuestionMark ? 'controversy_proposition' : '',
-    questionTrigger: '',
-    headlineText,
-    matchedLine: '',
+    ...base, hasQuestionIntent: false, hasControversyPitch: controversy,
+    questionSource: '', questionReason: controversy ? 'controversy_proposition' : '',
+    questionTrigger: '', matchedLine: '',
   };
 }
 
@@ -281,7 +248,7 @@ function analyzeTitleDiscourseStructure(rawTitle) {
       tailClean.length >= 7 &&
       !WHY_INTERROGATIVE_RE.test(tailClean) &&
       !TITLE_UNMARKED_SELF_QA_RE.test(tailClean) &&
-      !CLICKBAIT_TAIL_AFTER_Q_RE.test(tailClean)
+      !isPreview(tailClean)
     ) {
       hasPostQuestionThesis = true;
     }
@@ -301,6 +268,10 @@ function analyzeTitleDiscourseStructure(rawTitle) {
  */
 export function checkTitleQuestionIntent(titleText) {
   const raw = typeof titleText === 'string' ? titleText.trim() : '';
+  return detectTitleQuestion(questionContext(raw).text.trim());
+}
+
+function detectTitleQuestion(raw) {
   if (!raw) {
     return {
       hasQuestionIntent: false,
@@ -511,8 +482,8 @@ export function checkPseudoScienceHook(ocrFullText, titleText) {
  * 检测封面文本与视频标题跨端组合是否构成经典设问
  */
 export function checkCombinedCoverTitleQuestion(headlineText, titleText) {
-  const hRaw = typeof headlineText === 'string' ? headlineText.trim() : '';
-  const tRaw = typeof titleText === 'string' ? titleText.trim() : '';
+  const hRaw = typeof headlineText === 'string' ? questionContext(headlineText).text.trim() : '';
+  const tRaw = typeof titleText === 'string' ? questionContext(titleText).text.trim() : '';
   if (!hRaw || !tRaw) {
     return {
       hasQuestionIntent: false,
@@ -579,25 +550,6 @@ export function checkCombinedCoverTitleQuestion(headlineText, titleText) {
 
 export const checkCoverQuestionEnding = checkCoverQuestionIntent;
 
-// 统计有序且去重的相邻字对。排除共同疑问词，不再把任意两个问句算成复述。
-function hasHeadlineEcho(headline, title) {
-  if (!headline || !title) return false;
-  function pairs(text) {
-    const clean = text.toLowerCase().replace(STRIP_PUNCT_AND_SPACE_RE, '')
-      .replace(/为什么|是什么|究竟|到底|为啥|为何|怎么|什么/g, '');
-    const result = new Set();
-    for (let i = 1; i < clean.length; i++) result.add(clean.slice(i - 1, i + 1));
-    return result;
-  }
-  const a = pairs(headline);
-  const b = pairs(title);
-  const size = Math.min(a.size, b.size);
-  if (size < 3) return false;
-  let shared = 0;
-  for (const pair of a) if (b.has(pair)) shared++;
-  return shared >= 3 && (shared / size >= 0.48 || shared >= 7);
-}
-
 // 问答页截图通常只有普通前景字。必须同时看见问句复述和界面计数/反馈文字。
 function isQuestionPanel(text) {
   return /(?:\d+个回答|\d+条回答|赞同了该回答|人赞同该回答|关注问题|写回答)/.test(
@@ -613,7 +565,7 @@ function normalizeEvalContext(input) {
     durationSec: count(ctx.durationSec),
     viewCount: count(ctx.viewCount),
     danmakuCount: count(ctx.danmakuCount),
-    level: getBiliMaskLevel(ctx.filterLevel),
+    level: levelFor(ctx.filterLevel),
   };
 }
 
@@ -733,39 +685,34 @@ export function evaluateCover(features, contextOrTitle = '') {
       }
     : rawCoverQ;
 
-  const titleQ =
-    !globalExcluded && evaluatedWithTitle
-      ? checkTitleQuestionIntent(normalizedTitle)
-      : {
-          hasQuestionIntent: false,
-          questionSource: '',
-          questionReason: '',
-          questionTrigger: '',
-          matchedLine: '',
-        };
-
+  const title = questionContext(titleWithoutTags);
+  const titleQ = globalExcluded ? { hasQuestionIntent: false } : detectTitleQuestion(title.text.trim());
+  const headline = coverQ.questionText;
   const combinedQ =
     !globalExcluded && !coverQ.hasQuestionIntent && !titleQ.hasQuestionIntent
-      ? checkCombinedCoverTitleQuestion(coverQ.headlineText, normalizedTitle)
+      ? checkCombinedCoverTitleQuestion(headline, title.text)
       : null;
+  const hasQuestionOnly = coverQ.hasQuestionIntent || titleQ.hasQuestionIntent || Boolean(combinedQ?.hasQuestionIntent);
+  const discourse = analyzeTitleDiscourseStructure(title.text);
+  const sameTopic = sharesTopic(headline, discourse.core);
+  const paired = !globalExcluded
+    ? pairedTemplate(headline, discourse.core, coverQ.hasQuestionIntent, titleQ.hasQuestionIntent)
+    : '';
 
-  const hasQuestionOnly =
-    coverQ.hasQuestionIntent ||
-    titleQ.hasQuestionIntent ||
-    Boolean(combinedQ && combinedQ.hasQuestionIntent);
-
-  const pseudoRes = !showcase && !hasQuestionOnly
+  // 独立断言仍可在转述之外成立。跨端数量对比必须同时通过表达、主题和量值检查。
+  let pseudoRes = !showcase && !hasQuestionOnly
     ? checkPseudoScienceHook(ocrText, normalizedTitle)
     : { hasPseudoHook: false, hookSource: '', hookReason: '', hookTrigger: '' };
+  if (!hasQuestionOnly && paired === 'measurement_contrast') {
+    pseudoRes = { hasPseudoHook: true, hookSource: 'combined', hookReason: paired, hookTrigger: '量值对比' };
+  }
 
-  const discourse = analyzeTitleDiscourseStructure(normalizedTitle);
-
-  const combinedCleanForStrength = `${coverQ.headlineText || ocrText} ${discourse.core || titleWithoutTags}`
-    .replace(STRIP_PUNCT_AND_SPACE_RE, '');
-
+  // 只让实际发问的一侧提供强度。标题和封面不能隔空拼成“为什么…这么…”。
   const isStrongMarketingHook =
     pseudoRes.hasPseudoHook ||
-    (hasQuestionOnly && STRONG_MARKETING_QUESTION_RE.test(combinedCleanForStrength));
+    (coverQ.hasQuestionIntent && hasStrongQuestion(headline)) ||
+    (titleQ.hasQuestionIntent && hasStrongQuestion(discourse.core)) ||
+    (combinedQ?.hasQuestionIntent && hasStrongQuestion(combinedQ.questionTrigger));
 
   const hookStrength = isStrongMarketingHook
     ? 'strong'
@@ -785,31 +732,55 @@ export function evaluateCover(features, contextOrTitle = '') {
 
   let echoScore = 0;
   let panelScore = 0;
+  let relationScore = 0;
+  let relation = '';
   let brevityScore = 0;
   let durationScore = 0;
   let engagementScore = 0;
+  let supportAdjustment = 0;
   let reliefScore = 0;
 
   if (hookScore > 0) {
-    // 只有标题提问而封面只点出主题时，字面重合不能算两次提问。
+    const bothAsk = titleQ.hasQuestionIntent && coverQ.hasQuestionIntent;
     const repeatedQuestion = titleQ.hasQuestionIntent &&
       (coverQ.hasQuestionIntent || coverQ.hasControversyPitch);
-    if ((repeatedQuestion || pseudoRes.hasPseudoHook) &&
-        hasHeadlineEcho(coverQ.headlineText, discourse.coreClean)) {
+    const coverOnly = coverQ.hasQuestionIntent && !titleQ.hasQuestionIntent;
+    const quoted = coverOnly && title.context &&
+      sharesTopic(headline, titleWithoutTags);
+    const answered = hasQuestionOnly && (discourse.hasPostQuestionThesis ||
+      givesReason(discourse.core) || (quoted && title.context === 'explanation') ||
+      (coverOnly && sameTopic && explainsProcess(titleWithoutTags)));
+
+    // 同一个图文关系只计一次。标题明确作答时，不再为复述问题叠加悬念分。
+    if (answered) {
+      relation = 'answer';
+    } else if (quoted) {
+      relation = 'reported';
+    } else if (paired) {
+      relation = paired;
+      // 溯源反差补充 8 分。量值对比还有封面具体数值的独立印证。
+      relationScore = paired === 'measurement_contrast' ? 16 : 8;
+    } else if (((repeatedQuestion || pseudoRes.hasPseudoHook) && sameTopic) ||
+               (bothAsk && repeatsDefinition(headline, discourse.core))) {
       echoScore = 14;
-      if (coverQ.hasQuestionIntent && titleQ.hasQuestionIntent && isQuestionPanel(ocrText)) {
+      relation = 'echo';
+      if (bothAsk && isQuestionPanel(ocrText)) {
         panelScore = 20;
+        relation = 'panel';
       }
+    } else if (coverQ.hasQuestionIntent && (titleQ.hasQuestionIntent || sameTopic) && isPreview(discourse.core)) {
+      relation = 'preview';
+      relationScore = 8;
     }
 
-    // 2b. 极短裸问句标题（缺乏背景与标的上下文的快餐设问标题，如 12 字“新疆黄胡萝卜为啥内地少见？”）
+    // 只给没有答案或事实铺垫的短问句加分。
     if (
       titleQ.hasQuestionIntent &&
       discourse.coreClean.length >= 6 &&
       discourse.coreClean.length <= 15 &&
       !NAMED_WORK_BOOKMARK_RE.test(normalizedTitle) &&
       !discourse.hasSubstantiveFactLead &&
-      !discourse.hasPostQuestionThesis
+      !answered
     ) {
       brevityScore = 6;
     }
@@ -828,9 +799,18 @@ export function evaluateCover(features, contextOrTitle = '') {
       }
     }
 
+    // 缺少图文佐证的普通标题问句，以及已答复或转述的问题，辅助加分至多等于一张醒目封面。
+    // 负向互动分单独保留，避免负分反而腾出加分空间。
+    const unsupported = titleQ.hasQuestionIntent && !isStrongMarketingHook &&
+      !coverQ.hasQuestionIntent && !echoScore && !sameTopic;
+    if (unsupported || answered || quoted) {
+      const support = visualScore + brevityScore + durationScore + Math.max(0, engagementScore);
+      supportAdjustment = Math.min(0, 42 - support);
+    }
+
     // Layer 3b. 争议事实前置直陈 / 问后直接摊牌论断 / 具体《作品名》专有标的深度抵消
     if (!pseudoRes.hasPseudoHook) {
-      if (discourse.hasSubstantiveFactLead || discourse.hasPostQuestionThesis) {
+      if (discourse.hasSubstantiveFactLead || answered || quoted) {
         reliefScore -= 25;
       }
       if (
@@ -850,6 +830,8 @@ export function evaluateCover(features, contextOrTitle = '') {
             visualScore +
             echoScore +
             panelScore +
+            relationScore +
+            supportAdjustment +
             brevityScore +
             durationScore +
             engagementScore +
@@ -913,6 +895,8 @@ export function evaluateCover(features, contextOrTitle = '') {
       questionSource,
       styleVariant: styleRes.styleVariant || '',
       showcase,
+      languageContext: title.context || coverQ.context,
+      relation,
       questionReason,
       questionTrigger,
       score: totalScore,
@@ -922,6 +906,8 @@ export function evaluateCover(features, contextOrTitle = '') {
         palette: paletteScore,
         layout: layoutScore,
         panel: panelScore,
+        relation: relationScore,
+        supportAdjustment,
         echo: echoScore,
         brevity: brevityScore,
         duration: durationScore,
